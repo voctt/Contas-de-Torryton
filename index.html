@@ -2,7 +2,11 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#F4F6F9" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Torryton" />
   <title>Contas de Torryton — Gestão Financeira</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,9 +16,12 @@
 </head>
 <body>
 
-  <!-- TELA DE LOGIN -->
+  <!-- TELA DE LOGIN COM FUNDO FOG -->
   <div id="login-screen">
     <div class="login-card">
+      <div class="login-avatar-wrap">
+        <img src="./Foto%20Condo.jpeg" alt="Condomínio Torryton" class="login-avatar" />
+      </div>
       <div class="brand-badge">🏠 Acesso Restrito</div>
       <h1>Contas de Torryton</h1>
       <p>Gestão financeira e planejamento da casa.</p>
@@ -38,7 +45,7 @@
     <!-- Topbar -->
     <header class="topbar">
       <div class="topbar-left">
-        <div class="logo-box">T</div>
+        <img src="./Foto%20Condo.jpeg" alt="Condomínio Torryton" class="header-avatar" />
         <div class="topbar-title">
           <h1>
             Contas de Torryton
@@ -57,10 +64,12 @@
           <button type="button" class="btn btn-ghost btn-sm" id="btn-current-cycle" title="Voltar para o fechamento atual">Atual</button>
         </div>
 
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-force-sync" title="Atualizar dados direto do banco">↻ Sincronizar</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-open-income">⚙️ Entradas & Reservas</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-open-expense">+ Nova Conta</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Sair</button>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-force-sync" title="Atualizar dados direto do banco">↻ Sincronizar</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-income">⚙️ Entradas & Reservas</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-expense">+ Nova Conta</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Sair</button>
+        </div>
       </div>
     </header>
 
@@ -72,7 +81,10 @@
           <button type="button" class="kpi-icon-btn" id="btn-kpi-adjust">Ajustar</button>
         </div>
         <div class="kpi-value" id="kpi-income">R$ 0,00</div>
-        <div class="kpi-sub" id="kpi-income-sub">Entradas somadas da casa</div>
+        <div class="kpi-sub" id="kpi-income-sub">
+          <span>Entradas líquidas da casa</span>
+          <span class="badge badge-purple" id="kpi-va-badge" style="display:none;">VA: R$ 0,00</span>
+        </div>
       </div>
 
       <div class="kpi-card">
@@ -99,7 +111,7 @@
           <span class="badge badge-primary" id="kpi-reserves-badge">Reservas: R$ 0,00</span>
         </div>
         <div class="kpi-value" id="kpi-free">R$ 0,00</div>
-        <div class="kpi-sub">Disponível após contas e provisões</div>
+        <div class="kpi-sub">Disponível em dinheiro líquido</div>
       </div>
     </section>
 
@@ -118,7 +130,7 @@
     <!-- ABA 1: CONTROLE MENSAL -->
     <section id="tab-mensal">
       <div class="mensal-layout">
-        <!-- Coluna Principal: Tabela de Contas -->
+        <!-- Coluna Principal: Tabela / Cards de Contas -->
         <div class="panel">
           <div class="panel-toolbar">
             <div class="filters-group">
@@ -140,6 +152,7 @@
                 <option value="Bradesco Débito">Bradesco Débito</option>
                 <option value="Cartão PJ">Cartão PJ</option>
                 <option value="Cartão PF">Cartão PF</option>
+                <option value="Cartão Alimentação (VA)">Cartão Alimentação (VA)</option>
               </select>
 
               <select id="filter-status">
@@ -151,7 +164,7 @@
           </div>
 
           <div class="table-wrapper">
-            <table>
+            <table class="responsive-table">
               <thead>
                 <tr>
                   <th>Status / Progresso</th>
@@ -170,10 +183,13 @@
           </div>
         </div>
 
-        <!-- Coluna Lateral: Gráfico de Distribuição -->
+        <!-- Coluna Lateral: Gráfico de Distribuição Interativo -->
         <aside class="panel chart-panel">
           <div class="panel-toolbar" style="padding: 14px 18px;">
-            <strong style="font-size:13.5px;">Distribuição dos Gastos</strong>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <strong style="font-size:13.5px;">Distribuição</strong>
+              <button type="button" class="btn-clear-chart" id="btn-clear-chart-filter" style="display:none;">✕ Limpar filtro</button>
+            </div>
             <select id="chart-mode" style="width:auto; padding:5px 10px; font-size:12px;">
               <option value="category">Por Categoria</option>
               <option value="type">Por Tipo de Conta</option>
@@ -184,6 +200,7 @@
             <div class="chart-canvas-wrap">
               <canvas id="expenses-pie-chart"></canvas>
             </div>
+            <div class="chart-hint">Clique em uma fatia ou item para filtrar a lista</div>
             <div id="chart-legend-list" class="chart-legend-list"></div>
           </div>
         </aside>
@@ -306,6 +323,7 @@
                 <option value="Bradesco Débito">Bradesco Débito</option>
                 <option value="Cartão PJ">Cartão PJ</option>
                 <option value="Cartão PF">Cartão PF</option>
+                <option value="Cartão Alimentação (VA)">Cartão Alimentação (VA)</option>
               </select>
             </div>
 
@@ -319,6 +337,14 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-add-category" title="Criar nova categoria">+</button>
               </div>
             </div>
+          </div>
+
+          <!-- Opção de cobertura pelo Vale-Alimentação (aparece apenas no modo Projeção) -->
+          <div class="form-group" id="group-use-va" style="display:none;">
+            <label class="checkbox-inline" style="background:var(--purple-soft); padding:10px 12px; border-radius:8px; border:1px solid #DDD6FE; color:var(--text-primary);">
+              <input type="checkbox" id="chk-use-va" />
+              <span>Cobrir primeiro com o <strong>Cartão Alimentação (VA Ingred)</strong> antes de usar dinheiro líquido</span>
+            </label>
           </div>
 
           <!-- Campos Dinâmicos de Data / Parcelas -->
@@ -411,17 +437,23 @@
               <input type="number" id="inc-willian" step="0.01" min="0" placeholder="0,00" />
             </div>
             <div class="form-group">
-              <label for="inc-ingred">Entrada Ingred</label>
+              <label for="inc-ingred">Salário Líquido Ingred</label>
               <input type="number" id="inc-ingred" step="0.01" min="0" placeholder="0,00" />
             </div>
           </div>
 
-          <div class="form-group">
-            <label for="inc-extra">Outras Entradas / Extras (Opcional)</label>
-            <input type="number" id="inc-extra" step="0.01" min="0" placeholder="0,00" />
+          <div class="form-row">
+            <div class="form-group">
+              <label for="inc-va">Cartão Alimentação / VA (Ingred)</label>
+              <input type="number" id="inc-va" step="0.01" min="0" placeholder="0,00" />
+            </div>
+            <div class="form-group">
+              <label for="inc-extra">Outras Entradas / Extras</label>
+              <input type="number" id="inc-extra" step="0.01" min="0" placeholder="0,00" />
+            </div>
           </div>
 
-          <hr style="border:none; border-top:1px solid var(--border-color); margin: 16px 0;" />
+          <hr style="border:none; border-top:1px solid var(--border-color); margin: 14px 0;" />
 
           <div class="form-row">
             <div class="form-group">
@@ -436,7 +468,7 @@
 
           <div class="subtle-ratio-box">
             <div style="display:flex; justify-content:space-between; font-weight:600; color:var(--text-primary);">
-              <span>Composição da Renda da Casa</span>
+              <span>Composição da Renda Líquida</span>
               <span id="ratio-text">0% / 0%</span>
             </div>
             <div class="ratio-bar">
@@ -444,7 +476,7 @@
               <div class="ratio-bar-i" id="ratio-bar-i" style="width:50%"></div>
             </div>
             <div style="font-size:11.5px; color:var(--text-muted);">
-              Controle interno discreto — na tela inicial aparece apenas o valor consolidado do casal.
+              O Cartão Alimentação (VA) fica separado como saldo carimbado de mercado e não infla o Saldo Livre em dinheiro.
             </div>
           </div>
         </div>
