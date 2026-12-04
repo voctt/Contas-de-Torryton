@@ -1,12 +1,14 @@
 import {
   DEFAULT_CATEGORIES,
+  formatCategoryWithIcon,
   formatBRL,
   formatMonthHuman,
   addMonths,
   resolveExpenseForMonth,
   getMonthIncomeData,
   buildChartData,
-  matchesChartFilter
+  matchesChartFilter,
+  simulateCashTransition
 } from "./rules.js";
 
 let pieChartInstance = null;
@@ -19,7 +21,8 @@ const CHART_COLORS = [
   "#0891B2",
   "#DB2777",
   "#4F46E5",
-  "#64748B"
+  "#64748B",
+  "#0D9488"
 ];
 
 export function escapeHTML(str) {
@@ -77,13 +80,19 @@ export function populateCategorySelects(customCategories = []) {
 
   filterSel.innerHTML =
     `<option value="ALL">Todas as Categorias</option>` +
-    allCats.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
+    allCats
+      .map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(formatCategoryWithIcon(c))}</option>`)
+      .join("");
   if (currentFilter) filterSel.value = currentFilter;
 
-  expSel.innerHTML = allCats.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
+  expSel.innerHTML = allCats
+    .map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(formatCategoryWithIcon(c))}</option>`)
+    .join("");
   if (currentExp && allCats.includes(currentExp)) expSel.value = currentExp;
 
-  projSel.innerHTML = allCats.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
+  projSel.innerHTML = allCats
+    .map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(formatCategoryWithIcon(c))}</option>`)
+    .join("");
 }
 
 export function renderKPIs(state) {
@@ -185,7 +194,6 @@ export function renderMonthlyTable(state, onChartSliceClick) {
   if (stFilter === "paid") baseItems = baseItems.filter((i) => i.isPaid);
   if (stFilter === "pending") baseItems = baseItems.filter((i) => !i.isPaid);
 
-  // Atualiza gráfico com baseItems antes de aplicar o clique da fatia, para permitir alternar fatias
   renderPieChart(baseItems, state.chartFilter, onChartSliceClick);
 
   const items = baseItems.filter((i) => matchesChartFilter(i, state.chartFilter));
@@ -238,6 +246,8 @@ export function renderMonthlyTable(state, onChartSliceClick) {
           ? `<div style="font-size:10.5px; color:var(--purple); font-weight:600;">VA cobre ${formatBRL(item.vaCovered)}</div>`
           : "";
 
+      const catBadgeClass = item.category === "Casamento & Celebração" ? "badge-purple" : "badge-neutral";
+
       return `
         <tr class="${item.isPaid ? "row-paid" : ""}">
           <td>${statusCellHTML}</td>
@@ -245,7 +255,7 @@ export function renderMonthlyTable(state, onChartSliceClick) {
             <span class="item-title" style="font-weight:600;">${escapeHTML(item.title)}</span>
             <span class="owner-pill ${ownerClass}">${escapeHTML(item.owner)}</span>
           </td>
-          <td><span class="badge badge-neutral">${escapeHTML(item.category)}</span></td>
+          <td><span class="badge ${catBadgeClass}">${escapeHTML(formatCategoryWithIcon(item.category))}</span></td>
           <td style="font-size:12.5px; color:var(--text-secondary);">
             ${item.type === "budget" ? `<span class="badge badge-purple">${escapeHTML(item.labelType)}</span>` : escapeHTML(item.labelType)}
           </td>
@@ -294,6 +304,8 @@ export function renderPieChart(items, chartFilter, onSliceClick) {
     return;
   }
 
+  const displayLabels = labels.map((lbl) => (mode === "category" ? formatCategoryWithIcon(lbl) : lbl));
+
   const bgColors = labels.map((lbl, i) => {
     const base = CHART_COLORS[i % CHART_COLORS.length];
     if (!activeValue || activeValue === lbl) return base;
@@ -305,7 +317,7 @@ export function renderPieChart(items, chartFilter, onSliceClick) {
   pieChartInstance = new Chart(canvas, {
     type: "doughnut",
     data: {
-      labels,
+      labels: displayLabels,
       datasets: [
         {
           data: values,
@@ -323,8 +335,8 @@ export function renderPieChart(items, chartFilter, onSliceClick) {
       onClick: (_event, elements) => {
         if (!elements || elements.length === 0) return;
         const idx = elements[0].index;
-        const clickedLabel = labels[idx];
-        if (onSliceClick) onSliceClick(mode, clickedLabel);
+        const rawLabel = labels[idx];
+        if (onSliceClick) onSliceClick(mode, rawLabel);
       },
       plugins: {
         legend: { display: false },
@@ -347,11 +359,12 @@ export function renderPieChart(items, chartFilter, onSliceClick) {
       const pct = ((val / total) * 100).toFixed(1);
       const isSelected = activeValue === lbl;
       const isDimmed = activeValue && !isSelected;
+      const shownLabel = displayLabels[idx];
       return `
         <div class="legend-item ${isSelected ? "active" : ""} ${isDimmed ? "dimmed" : ""}" data-chart-label="${escapeHTML(lbl)}">
           <div class="legend-left">
             <span class="legend-dot" style="background:${CHART_COLORS[idx % CHART_COLORS.length]}"></span>
-            <span>${escapeHTML(lbl)}</span>
+            <span>${escapeHTML(shownLabel)}</span>
           </div>
           <div class="legend-right">${formatBRL(val)} <span style="color:var(--text-muted); font-weight:400;">(${pct}%)</span></div>
         </div>
@@ -473,18 +486,19 @@ export function renderAnnualMatrix(state) {
 export function renderProjects(projects = []) {
   const container = document.getElementById("projects-container");
   if (projects.length === 0) {
-    container.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>Nenhum projeto futuro cadastrado (ex: Jogo de Pneus DS5).</p></div>`;
+    container.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>Nenhum projeto futuro cadastrado (ex: Casamento de Torryton, Jogo de Pneus DS5).</p></div>`;
     return;
   }
 
   container.innerHTML = projects
     .map((p) => {
       const parcelVal = Number(p.amount) / Number(p.installments || 1);
+      const badgeClass = p.category === "Casamento & Celebração" ? "badge-purple" : "badge-primary";
       return `
         <div class="project-card">
           <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <span class="badge badge-primary">${escapeHTML(p.category)}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px;">
+              <span class="badge ${badgeClass}">${escapeHTML(formatCategoryWithIcon(p.category))}</span>
               <span style="font-size:12px; color:var(--text-secondary);">Alvo: <strong>${formatMonthHuman(p.targetMonth)}</strong></span>
             </div>
             <h3>${escapeHTML(p.title)}</h3>
@@ -495,6 +509,110 @@ export function renderProjects(projects = []) {
             <button type="button" class="btn btn-primary btn-sm" data-action="convert-project" data-id="${p.id}">✓ Efetivar nas Contas</button>
             <button type="button" class="icon-action delete" data-action="delete-project" data-id="${p.id}">🗑️</button>
           </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+export function populateSimulatorSelect(expenses = []) {
+  const sel = document.getElementById("sim-expense-select");
+  if (!sel) return;
+  const recurring = expenses.filter((e) => e.type === "budget" || e.type === "fixed");
+  sel.innerHTML =
+    `<option value="">Informar valor manualmente...</option>` +
+    recurring
+      .map(
+        (e) =>
+          `<option value="${Number(e.amount)}">${escapeHTML(e.title)} — ${formatBRL(e.amount)}/mês (${escapeHTML(e.account)})</option>`
+      )
+      .join("");
+}
+
+export function renderCashTransitionSimulator() {
+  const box = document.getElementById("sim-result-box");
+  if (!box) return;
+
+  const monthlyAmount = parseFloat(document.getElementById("sim-monthly-amount")?.value) || 0;
+  const effortAmount = parseFloat(document.getElementById("sim-effort-amount")?.value) || 0;
+  const startMonth = document.getElementById("sim-start-month")?.value || "2027-01";
+
+  const { monthsToZero, steps } = simulateCashTransition(monthlyAmount, effortAmount, startMonth);
+
+  if (steps.length === 0) {
+    box.innerHTML = `<div class="empty-state" style="padding:16px;">Informe um valor mensal e um esforço à vista maior que zero para simular.</div>`;
+    return;
+  }
+
+  const zeroedMonth = steps[steps.length - 1].labelMonth;
+
+  box.innerHTML = `
+    <div class="sim-kpis">
+      <div class="sim-kpi-item">
+        <strong>${monthsToZero} ${monthsToZero === 1 ? "mês" : "meses"}</strong>
+        <span>Prazo para zerar no cartão</span>
+      </div>
+      <div class="sim-kpi-item">
+        <strong style="color:var(--success);">${zeroedMonth}</strong>
+        <span>Mês em que passa a ser 100% à vista</span>
+      </div>
+      <div class="sim-kpi-item">
+        <strong style="color:var(--text-primary);">${formatBRL(effortAmount)}/mês</strong>
+        <span>Esforço extra absorvido no caixa</span>
+      </div>
+    </div>
+    <div class="sim-steps-grid">
+      ${steps
+        .map(
+          (s) => `
+          <div class="sim-step-card ${s.isZeroed ? "done" : ""}">
+            <div style="font-weight:700; margin-bottom:4px;">Mês ${s.stepNumber} • ${s.labelMonth}</div>
+            <div>Paga à vista: <strong>${formatBRL(s.paidCashNow)}</strong></div>
+            <div>Vai p/ cartão: <strong style="color:${s.isZeroed ? "var(--success)" : "var(--warning)"}">${formatBRL(s.remainingOnCard)}</strong></div>
+            ${s.isZeroed ? `<div style="font-size:11px; color:var(--success); font-weight:700; margin-top:4px;">✓ 100% livre do cartão!</div>` : ""}
+          </div>
+        `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+export function renderLogsModal(logs = [], userFilter = "ALL") {
+  const container = document.getElementById("logs-list-container");
+  if (!container) return;
+
+  const filtered = userFilter === "ALL" ? logs : logs.filter((l) => l.actor === userFilter);
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state" style="padding:24px;">Nenhuma alteração registrada ainda para este filtro.</div>`;
+    return;
+  }
+
+  const badgeMap = {
+    Inserção: "badge-primary",
+    Edição: "badge-warning",
+    Abatimento: "badge-purple",
+    Baixa: "badge-success",
+    Exclusão: "badge-danger",
+    Entradas: "badge-neutral"
+  };
+
+  container.innerHTML = filtered
+    .map((l) => {
+      const badgeClass = badgeMap[l.action] || "badge-neutral";
+      const actorClass = l.actor === "Willian" ? "owner-willian" : "owner-ingred";
+      return `
+        <div class="log-entry">
+          <div class="log-entry-top">
+            <div>
+              <span class="badge ${badgeClass}">${escapeHTML(l.action || "Alteração")}</span>
+              <strong style="margin-left:6px;">${escapeHTML(l.target || "")}</strong>
+            </div>
+            <span class="owner-pill ${actorClass}">${escapeHTML(l.actor || "Sistema")}</span>
+          </div>
+          <div class="log-entry-detail">${escapeHTML(l.detail || "")}</div>
+          <div class="log-entry-meta">${escapeHTML(l.timestampLabel || "")}</div>
         </div>
       `;
     })
