@@ -226,14 +226,15 @@ export function resolveExpenseForMonth(exp, targetYM, monthVA = 0) {
     const deductedTotal = monthDeductions.reduce((acc, d) => acc + Number(d.amount || 0), 0);
     const manualClosed = Boolean(exp.paidMonths?.[targetYM]);
 
-    const effectiveAmount = Math.max(baseAmount, deductedTotal);
+    const effectiveAmount = manualClosed ? deductedTotal : Math.max(baseAmount, deductedTotal);
     const vaCovered = exp.useVA ? Math.min(effectiveAmount, Number(monthVA || 0)) : 0;
     const cashImpact = Math.max(0, effectiveAmount - vaCovered);
 
     const remainingBudget = manualClosed ? 0 : Math.max(0, baseAmount - deductedTotal);
     const cashPending = manualClosed ? 0 : Math.max(0, remainingBudget - Math.max(0, vaCovered - deductedTotal));
     const cashPaid = Math.max(0, cashImpact - cashPending);
-    const isPaid = manualClosed || deductedTotal >= baseAmount;
+    const savedAmount = manualClosed ? Math.max(0, baseAmount - deductedTotal) : 0;
+    const isPaid = manualClosed;
 
     return {
       ...exp,
@@ -243,6 +244,7 @@ export function resolveExpenseForMonth(exp, targetYM, monthVA = 0) {
       deductedTotal,
       deductionList: monthDeductions,
       remainingBudget,
+      savedAmount,
       effectiveAmount,
       vaCovered,
       cashImpact,
