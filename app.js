@@ -24,6 +24,7 @@ import {
   suggestCategory,
   getMonthIncomeInfo,
   getMonthIncomeData,
+  resolveExpenseForMonth,
   buildDiffSummary
 } from "./rules.js";
 
@@ -303,14 +304,31 @@ document.getElementById("expenses-tbody").addEventListener("click", async (e) =>
     const exp = state.expenses.find((x) => x.id === id);
     if (!exp) return;
     const nextPaid = btn.dataset.next === "true";
+    const ym = state.selectedMonth;
+    const incData = getMonthIncomeData(state.incomes, ym);
+    const resolved = resolveExpenseForMonth(exp, ym, Number(incData.vaIngred || 0));
+
     setSyncState(true, "Salvando...");
-    const paidMonths = { ...(exp.paidMonths || {}), [state.selectedMonth]: nextPaid };
+    const paidMonths = { ...(exp.paidMonths || {}), [ym]: nextPaid };
     await updateExpense(id, { paidMonths });
+
+    let detailMsg = `Status alterado de ${nextPaid ? "Pendente" : "Pago"} para ${nextPaid ? "Pago" : "Pendente"} (${formatBRL(resolved?.effectiveAmount ?? exp.amount)})`;
+    if (exp.type === "budget" && resolved) {
+      if (nextPaid) {
+        const saved = Math.max(0, resolved.budgetCap - resolved.deductedTotal);
+        detailMsg =
+          saved > 0
+            ? `Fatura fechada em ${formatBRL(resolved.deductedTotal)} (Teto: ${formatBRL(resolved.budgetCap)} • Economia liberada: ${formatBRL(saved)})`
+            : `Fatura fechada em ${formatBRL(resolved.deductedTotal)} (Teto: ${formatBRL(resolved.budgetCap)})`;
+      } else {
+        detailMsg = `Fatura reaberta para Pendente (Teto: ${formatBRL(resolved.budgetCap)} • Abatido: ${formatBRL(resolved.deductedTotal)})`;
+      }
+    }
 
     logActivity({
       action: "Baixa",
-      target: `${exp.title} (${formatMonthHuman(state.selectedMonth)})`,
-      detail: `Status alterado de ${nextPaid ? "Pendente" : "Pago"} para ${nextPaid ? "Pago" : "Pendente"} (${formatBRL(exp.amount)})`
+      target: `${exp.title} (${formatMonthHuman(ym)})`,
+      detail: detailMsg
     });
   }
 
