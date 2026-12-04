@@ -2,30 +2,32 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/fireba
 import {
   getAuth,
   signInWithEmailAndPassword,
-  onAuthStateChanged,
-  signOut
+  signOut,
+  onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 import {
   getFirestore,
   collection,
   doc,
-  setDoc,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
-  query,
   getDocsFromServer,
+  query,
+  orderBy,
+  limit,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBSvCK42aB-HxGx0LXBLottMnlMJ3k7FqA",
+  apiKey: "AIzaSyD4_PLACEHOLDER_YOUR_KEY",
   authDomain: "contas-de-torryton.firebaseapp.com",
   projectId: "contas-de-torryton",
-  storageBucket: "contas-de-torryton.firebasestorage.app",
-  messagingSenderId: "781967296752",
-  appId: "1:781967296752:web:bd654979f93983be0eda35"
+  storageBucket: "contas-de-torryton.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:000000000000"
 };
 
 const app = initializeApp(firebaseConfig);
@@ -45,15 +47,24 @@ export function watchAuth(callback) {
   return onAuthStateChanged(auth, callback);
 }
 
-// Listeners em Tempo Real
+export function getCurrentActorName() {
+  const email = (auth.currentUser?.email || "").toLowerCase();
+  if (!email) return "Sistema";
+  if (email.includes("klapowsko") || email.includes("willian") || email.includes("voctt")) {
+    return "Willian";
+  }
+  return "Ingred";
+}
+
+// Listener em tempo real por coleção
 export function listenCollection(colName, callback) {
-  return onSnapshot(query(collection(db, colName)), (snap) => {
-    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return onSnapshot(collection(db, colName), (snapshot) => {
+    const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
     callback(items);
   });
 }
 
-// Leitura Forçada Direto do Servidor
+// Leitura direta do servidor (Sincronizar agora)
 export async function fetchAllFromServer() {
   const [expSnap, incSnap, projSnap] = await Promise.all([
     getDocsFromServer(collection(db, "lancamentos")),
@@ -77,8 +88,8 @@ export function createExpense(payload) {
     ...payload,
     paidMonths: {},
     deductions: {},
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+    overrides: {},
+    createdAt: serverTimestamp()
   });
 }
 
@@ -93,15 +104,23 @@ export function removeExpense(id) {
   return deleteDoc(doc(db, "lancamentos", id));
 }
 
-// CRUD Entradas & Reservas Mensais
+// Receitas & Reservas por Mês
 export function saveMonthIncome(ym, payload) {
-  return setDoc(doc(db, "receitas", ym), {
-    ...payload,
-    updatedAt: serverTimestamp()
-  });
+  return setDoc(
+    doc(db, "receitas", ym),
+    {
+      ...payload,
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
 }
 
-// CRUD Projetos
+export function deleteMonthIncome(ym) {
+  return deleteDoc(doc(db, "receitas", ym));
+}
+
+// Projetos Futuros
 export function createProject(payload) {
   return addDoc(collection(db, "projetos"), {
     ...payload,
@@ -111,4 +130,35 @@ export function createProject(payload) {
 
 export function removeProject(id) {
   return deleteDoc(doc(db, "projetos", id));
+}
+
+// Auditoria (Logs)
+export function logActivity({ action, target, detail }) {
+  const actor = getCurrentActorName();
+  const nowStr = new Date().toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+
+  return addDoc(collection(db, "logs"), {
+    actor,
+    action,
+    target,
+    detail,
+    timestampLabel: nowStr,
+    createdAt: serverTimestamp()
+  }).catch((err) => {
+    console.warn("Falha silenciosa ao gravar log:", err);
+  });
+}
+
+export function listenLogs(callback, maxItems = 50) {
+  const q = query(collection(db, "logs"), orderBy("createdAt", "desc"), limit(maxItems));
+  return onSnapshot(q, (snapshot) => {
+    const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+    callback(items);
+  });
 }
