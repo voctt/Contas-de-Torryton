@@ -41,7 +41,8 @@ const state = {
   incomes: {},
   projects: [],
   customCategories: [],
-  categoryManuallyChosen: false
+  categoryManuallyChosen: false,
+  chartFilter: null // { mode: 'category' | 'type' | 'owner', value: string }
 };
 
 let unsubExpenses = null;
@@ -61,10 +62,20 @@ document.querySelectorAll("[data-close-modal]").forEach((btn) => {
   btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
 });
 
+// Handler de clique no Gráfico de Rosca / Legenda (Cross-Filtering)
+function handleChartSliceClick(mode, label) {
+  if (state.chartFilter && state.chartFilter.mode === mode && state.chartFilter.value === label) {
+    state.chartFilter = null;
+  } else {
+    state.chartFilter = { mode, value: label };
+  }
+  renderMonthlyTable(state, handleChartSliceClick);
+}
+
 // Renderização Geral
 function renderAll() {
   renderKPIs(state);
-  renderMonthlyTable(state);
+  renderMonthlyTable(state, handleChartSliceClick);
   renderAnnualMatrix(state);
 }
 
@@ -132,7 +143,10 @@ function initListeners() {
     if (dedModal.classList.contains("open")) {
       const activeId = document.getElementById("ded-exp-id").value;
       const activeExp = state.expenses.find((e) => e.id === activeId);
-      if (activeExp) renderDeductionModalContent(activeExp, state.selectedMonth);
+      const incData = getMonthIncomeData(state.incomes, state.selectedMonth);
+      if (activeExp) {
+        renderDeductionModalContent(activeExp, state.selectedMonth, Number(incData.vaIngred || 0));
+      }
     }
   });
 
@@ -205,10 +219,28 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 
 // Filtros & Gráfico
 ["filter-owner", "filter-category", "filter-account", "filter-status"].forEach((id) => {
-  document.getElementById(id).addEventListener("change", () => renderAll());
+  document.getElementById(id).addEventListener("change", () => {
+    state.chartFilter = null;
+    renderAll();
+  });
 });
 
-document.getElementById("chart-mode").addEventListener("change", () => renderMonthlyTable(state));
+document.getElementById("chart-mode").addEventListener("change", () => {
+  state.chartFilter = null;
+  renderMonthlyTable(state, handleChartSliceClick);
+});
+
+document.getElementById("btn-clear-chart-filter").addEventListener("click", () => {
+  state.chartFilter = null;
+  renderMonthlyTable(state, handleChartSliceClick);
+});
+
+document.getElementById("chart-legend-list").addEventListener("click", (e) => {
+  const item = e.target.closest(".legend-item");
+  if (!item) return;
+  const mode = document.getElementById("chart-mode").value;
+  handleChartSliceClick(mode, item.dataset.chartLabel);
+});
 
 // Delegação de Cliques na Tabela Mensal
 document.getElementById("expenses-tbody").addEventListener("click", async (e) => {
@@ -228,8 +260,9 @@ document.getElementById("expenses-tbody").addEventListener("click", async (e) =>
   if (action === "open-deduct") {
     const exp = state.expenses.find((x) => x.id === id);
     if (!exp) return;
+    const incData = getMonthIncomeData(state.incomes, state.selectedMonth);
     document.getElementById("deduction-form").reset();
-    renderDeductionModalContent(exp, state.selectedMonth);
+    renderDeductionModalContent(exp, state.selectedMonth, Number(incData.vaIngred || 0));
     openModal("modal-deduction");
     setTimeout(() => document.getElementById("ded-amount").focus(), 100);
   }
@@ -296,6 +329,7 @@ const segButtons = document.querySelectorAll(".seg-btn");
 const expTypeInput = document.getElementById("exp-type");
 const chkHasEnd = document.getElementById("chk-has-end");
 const endMonthInput = document.getElementById("exp-end-month");
+const chkUseVA = document.getElementById("chk-use-va");
 const titleInput = document.getElementById("exp-title");
 const catSelect = document.getElementById("exp-category");
 const autoCatBadge = document.getElementById("auto-cat-badge");
@@ -308,27 +342,32 @@ function setExpenseTypeUI(type) {
   const lblStart = document.getElementById("lbl-start-month");
   const grpEnd = document.getElementById("group-end-month");
   const grpInst = document.getElementById("group-installments");
+  const grpVA = document.getElementById("group-use-va");
 
   if (type === "fixed") {
     lblAmount.textContent = "Valor Mensal (R$)";
     lblStart.textContent = "Começa a pagar em";
     grpEnd.style.display = "block";
     grpInst.style.display = "none";
+    grpVA.style.display = "none";
   } else if (type === "installment") {
     lblAmount.textContent = "Valor de Cada Parcela (R$)";
     lblStart.textContent = "Mês do 1º Pagamento";
     grpEnd.style.display = "none";
     grpInst.style.display = "block";
+    grpVA.style.display = "none";
   } else if (type === "budget") {
     lblAmount.textContent = "Teto Projetado p/ o Mês (R$)";
     lblStart.textContent = "Vigente a partir de";
     grpEnd.style.display = "block";
     grpInst.style.display = "none";
+    grpVA.style.display = "block";
   } else {
     lblAmount.textContent = "Valor da Conta (R$)";
     lblStart.textContent = "Mês do Pagamento";
     grpEnd.style.display = "none";
     grpInst.style.display = "none";
+    grpVA.style.display = "none";
   }
   updateRulePreview();
 }
@@ -343,6 +382,8 @@ chkHasEnd.addEventListener("change", () => {
   else if (!endMonthInput.value) endMonthInput.value = document.getElementById("exp-start-month").value;
   updateRulePreview();
 });
+
+chkUseVA.addEventListener("change", updateRulePreview);
 
 function updateRulePreview() {
   const type = expTypeInput.value;
@@ -363,7 +404,10 @@ function updateRulePreview() {
     const endM = addMonths(start, remaining - 1);
     preview.innerHTML = `Cobra da parcela <strong>${curr}/${tot}</strong> até <strong>${tot}/${tot}</strong> (${formatMonthHuman(start)} a ${formatMonthHuman(endM)}) • Total restante: <strong>${formatBRL(amount * remaining)}</strong>.`;
   } else if (type === "budget") {
-    preview.innerHTML = `Reserva um teto de <strong>${formatBRL(amount)}</strong>/mês a partir de <strong>${formatMonthHuman(start)}</strong>. Você poderá ir abatendo cada gasto real durante o mês.`;
+    const vaNote = chkUseVA.checked
+      ? ` Coberta primeiro pelo <strong>VA Ingred</strong> (sai em dinheiro apenas o excedente).`
+      : ` Correndo independente do VA (ideal até a mudança).`;
+    preview.innerHTML = `Teto de <strong>${formatBRL(amount)}</strong>/mês a partir de <strong>${formatMonthHuman(start)}</strong>.${vaNote}`;
   } else {
     preview.innerHTML = `Lançamento único de <strong>${formatBRL(amount)}</strong> somente no fechamento de <strong>${formatMonthHuman(start)}</strong>.`;
   }
@@ -408,6 +452,7 @@ document.getElementById("btn-open-expense").addEventListener("click", () => {
   state.categoryManuallyChosen = false;
   autoCatBadge.style.display = "none";
   chkHasEnd.checked = false;
+  chkUseVA.checked = false;
   endMonthInput.disabled = true;
   endMonthInput.value = "";
 
@@ -435,6 +480,7 @@ function openEditExpenseModal(id) {
   catSelect.value = exp.category;
   document.getElementById("exp-account").value = exp.account;
   document.getElementById("exp-start-month").value = exp.startMonth;
+  chkUseVA.checked = Boolean(exp.useVA);
 
   if (exp.endMonth) {
     chkHasEnd.checked = true;
@@ -467,6 +513,7 @@ document.getElementById("expense-form").addEventListener("submit", async (e) => 
     category: catSelect.value,
     account: document.getElementById("exp-account").value,
     type,
+    useVA: type === "budget" ? chkUseVA.checked : false,
     startMonth,
     endMonth: hasEnd ? endMonthInput.value : null,
     instCurrent: type === "installment" ? parseInt(document.getElementById("exp-inst-current").value, 10) : null,
@@ -499,6 +546,7 @@ function openIncomeModal() {
   const data = getMonthIncomeData(state.incomes, ym);
   document.getElementById("inc-willian").value = data.willian || "";
   document.getElementById("inc-ingred").value = data.ingred || "";
+  document.getElementById("inc-va").value = data.vaIngred || "";
   document.getElementById("inc-extra").value = data.extra || "";
   document.getElementById("res-ferias").value = data.ferias || "";
   document.getElementById("res-decimo").value = data.decimo || "";
@@ -536,6 +584,7 @@ document.getElementById("income-form").addEventListener("submit", async (e) => {
   await saveMonthIncome(state.selectedMonth, {
     willian: parseFloat(document.getElementById("inc-willian").value) || 0,
     ingred: parseFloat(document.getElementById("inc-ingred").value) || 0,
+    vaIngred: parseFloat(document.getElementById("inc-va").value) || 0,
     extra: parseFloat(document.getElementById("inc-extra").value) || 0,
     ferias: parseFloat(document.getElementById("res-ferias").value) || 0,
     decimo: parseFloat(document.getElementById("res-decimo").value) || 0
@@ -592,6 +641,7 @@ document.getElementById("projects-container").addEventListener("click", async (e
       category: proj.category,
       account: "Cartão PF",
       type: inst > 1 ? "installment" : "single",
+      useVA: false,
       startMonth: proj.targetMonth,
       endMonth: null,
       instCurrent: inst > 1 ? 1 : null,
