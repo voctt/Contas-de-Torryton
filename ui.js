@@ -213,27 +213,36 @@ export function renderMonthlyTable(state, onChartSliceClick) {
       const ownerClass =
         item.owner === "Willian" ? "owner-willian" : item.owner === "Ingred" ? "owner-ingred" : "owner-casa";
 
+      const toggleBtnHTML = `
+        <button type="button" class="status-toggle ${item.isPaid ? "paid" : "pending"}" data-action="toggle-paid" data-id="${item.id}" data-next="${!item.isPaid}">
+          ${item.isPaid ? "✓ Pago" : "● Pendente"}
+        </button>
+      `;
+
       let statusCellHTML = "";
       if (item.type === "budget") {
         const pct = item.budgetCap > 0 ? Math.min(100, Math.round((item.deductedTotal / item.budgetCap) * 100)) : 0;
         const isOver = item.deductedTotal > item.budgetCap;
+        const rightMetaHTML = item.isPaid
+          ? item.savedAmount > 0
+            ? `<span style="color:var(--success);">Economia: <strong>${formatBRL(item.savedAmount)}</strong></span>`
+            : `<span>Fatura fechada</span>`
+          : `<span>Resta: <strong>${formatBRL(item.remainingBudget)}</strong></span>`;
+
         statusCellHTML = `
-          <div class="budget-progress-cell">
+          <div class="budget-progress-cell" style="display:flex; flex-direction:column; gap:6px;">
+            <div>${toggleBtnHTML}</div>
             <div class="budget-bar-bg">
               <div class="budget-bar-fill ${isOver ? "over" : ""}" style="width:${pct}%"></div>
             </div>
             <div class="budget-bar-text">
               <span>Gasto: <strong>${formatBRL(item.deductedTotal)}</strong></span>
-              <span>Resta: <strong>${formatBRL(item.remainingBudget)}</strong></span>
+              ${rightMetaHTML}
             </div>
           </div>
         `;
       } else {
-        statusCellHTML = `
-          <button type="button" class="status-toggle ${item.isPaid ? "paid" : "pending"}" data-action="toggle-paid" data-id="${item.id}" data-next="${!item.isPaid}">
-            ${item.isPaid ? "✓ Pago" : "● Pendente"}
-          </button>
-        `;
+        statusCellHTML = toggleBtnHTML;
       }
 
       const deductBtnHTML =
@@ -244,6 +253,13 @@ export function renderMonthlyTable(state, onChartSliceClick) {
       const vaTagHTML =
         item.type === "budget" && item.useVA && item.vaCovered > 0
           ? `<div style="font-size:10.5px; color:var(--purple); font-weight:600;">VA cobre ${formatBRL(item.vaCovered)}</div>`
+          : "";
+
+      const budgetDiffNoteHTML =
+        item.type === "budget" && item.deductedTotal > item.budgetCap
+          ? `<div style="font-size:10.5px; color:var(--danger);">Teto: ${formatBRL(item.budgetCap)}</div>`
+          : item.type === "budget" && item.isPaid && item.savedAmount > 0
+          ? `<div style="font-size:10.5px; color:var(--success);">Teto era ${formatBRL(item.budgetCap)}</div>`
           : "";
 
       const catBadgeClass = item.category === "Casamento & Celebração" ? "badge-purple" : "badge-neutral";
@@ -263,7 +279,7 @@ export function renderMonthlyTable(state, onChartSliceClick) {
           <td class="amount-cell">
             ${formatBRL(item.effectiveAmount)}
             ${vaTagHTML}
-            ${item.type === "budget" && item.deductedTotal > item.budgetCap ? `<div style="font-size:10.5px; color:var(--danger);">Teto: ${formatBRL(item.budgetCap)}</div>` : ""}
+            ${budgetDiffNoteHTML}
           </td>
           <td>
             <div class="actions-cell">
@@ -383,6 +399,12 @@ export function renderDeductionModalContent(exp, ym, monthVA = 0) {
   const pct = resolved.budgetCap > 0 ? Math.min(100, Math.round((resolved.deductedTotal / resolved.budgetCap) * 100)) : 0;
   const isOver = resolved.deductedTotal > resolved.budgetCap;
 
+  const rightStatusHTML = resolved.isPaid
+    ? resolved.savedAmount > 0
+      ? `Status: <strong style="color:var(--success)">Fatura fechada (Economia: ${formatBRL(resolved.savedAmount)})</strong>`
+      : `Status: <strong style="color:var(--success)">Fatura fechada</strong>`
+    : `Saldo Restante: <strong style="color:${isOver ? "var(--danger)" : "var(--success)"}">${formatBRL(resolved.remainingBudget)}</strong>`;
+
   const vaBanner =
     resolved.useVA && monthVA > 0
       ? `<div style="font-size:12px; color:var(--purple); margin-top:6px; padding-top:6px; border-top:1px dashed #DDD6FE;">
@@ -393,7 +415,7 @@ export function renderDeductionModalContent(exp, ym, monthVA = 0) {
   document.getElementById("ded-summary-box").innerHTML = `
     <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
       <span>Teto Projetado: <strong>${formatBRL(resolved.budgetCap)}</strong></span>
-      <span>Saldo Restante: <strong style="color:${isOver ? "var(--danger)" : "var(--success)"}">${formatBRL(resolved.remainingBudget)}</strong></span>
+      <span>${rightStatusHTML}</span>
     </div>
     <div class="budget-bar-bg" style="height:9px; background:#DDD6FE;">
       <div class="budget-bar-fill ${isOver ? "over" : ""}" style="width:${pct}%"></div>
