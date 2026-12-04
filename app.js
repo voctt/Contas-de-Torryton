@@ -3,11 +3,14 @@ import {
   logoutUser,
   watchAuth,
   listenCollection,
+  listenLogs,
+  logActivity,
   fetchAllFromServer,
   createExpense,
   updateExpense,
   removeExpense,
   saveMonthIncome,
+  deleteMonthIncome,
   createProject,
   removeProject
 } from "./firebase.js";
@@ -19,7 +22,9 @@ import {
   formatMonthHuman,
   addMonths,
   suggestCategory,
-  getMonthIncomeData
+  getMonthIncomeInfo,
+  getMonthIncomeData,
+  buildDiffSummary
 } from "./rules.js";
 
 import {
@@ -30,24 +35,30 @@ import {
   renderMonthlyTable,
   renderDeductionModalContent,
   renderAnnualMatrix,
-  renderProjects
+  renderProjects,
+  populateSimulatorSelect,
+  renderCashTransitionSimulator,
+  renderLogsModal
 } from "./ui.js";
 
 const DEFAULT_CYCLE = getNextClosingMonth();
 
 const state = {
+  activeTab: "mensal",
   selectedMonth: DEFAULT_CYCLE,
   expenses: [],
   incomes: {},
   projects: [],
+  logs: [],
   customCategories: [],
   categoryManuallyChosen: false,
-  chartFilter: null // { mode: 'category' | 'type' | 'owner', value: string }
+  chartFilter: null
 };
 
 let unsubExpenses = null;
 let unsubIncomes = null;
 let unsubProjects = null;
+let unsubLogs = null;
 
 // Modais
 function openModal(id) {
@@ -113,6 +124,8 @@ watchAuth((user) => {
     appShell.style.display = "block";
     document.getElementById("user-display").textContent = `Nossa Casa • ${user.email}`;
     populateCategorySelects(state.customCategories);
+    document.getElementById("sim-start-month").value = state.selectedMonth;
+    renderCashTransitionSimulator();
     initListeners();
   } else {
     loginScreen.style.display = "flex";
@@ -120,6 +133,7 @@ watchAuth((user) => {
     if (unsubExpenses) unsubExpenses();
     if (unsubIncomes) unsubIncomes();
     if (unsubProjects) unsubProjects();
+    if (unsubLogs) unsubLogs();
   }
 });
 
@@ -133,12 +147,12 @@ function initListeners() {
       .filter((c) => c && !DEFAULT_CATEGORIES.includes(c));
     state.customCategories = [...new Set([...state.customCategories, ...extraCats])];
     populateCategorySelects(state.customCategories);
+    populateSimulatorSelect(state.expenses);
 
     document.getElementById("seed-container").style.display = items.length === 0 ? "block" : "none";
     setSyncState(false, "Sincronizado");
     renderAll();
 
-    // Atualiza modal de abatimentos se estiver aberto
     const dedModal = document.getElementById("modal-deduction");
     if (dedModal.classList.contains("open")) {
       const activeId = document.getElementById("ded-exp-id").value;
@@ -163,6 +177,13 @@ function initListeners() {
     state.projects = items;
     renderProjects(state.projects);
   });
+
+  unsubLogs = listenLogs((items) => {
+    state.logs = items;
+    if (document.getElementById("modal-logs").classList.contains("open")) {
+      renderLogsModal(state.logs, document.getElementById("filter-logs-user").value);
+    }
+  }, 50);
 }
 
 // Sincronização Manual Forçada
@@ -175,6 +196,7 @@ document.getElementById("btn-force-sync").addEventListener("click", async () => 
     state.expenses = fresh.expenses;
     state.incomes = fresh.incomes;
     state.projects = fresh.projects;
+    populateSimulatorSelect(state.expenses);
     renderAll();
     renderProjects(state.projects);
     setSyncState(false, "Sincronizado agora");
@@ -187,10 +209,16 @@ document.getElementById("btn-force-sync").addEventListener("click", async () => 
   }
 });
 
-// Navegação de Mês / Ciclo
+// Navegação de Mês / Ano no Seletor Único Superior
 const monthInput = document.getElementById("current-month");
+const cycleStepBadge = document.getElementById("cycle-step-badge");
 monthInput.value = state.selectedMonth;
 document.getElementById("btn-current-cycle").textContent = `Hoje (${formatMonthHuman(DEFAULT_CYCLE)})`;
+
+function updateCycleBadgeUI() {
+  if (!cycleStepBadge) return;
+  cycleStepBadge.textContent = state.activeTab === "anual" ? "Ano (◀ ▶)" : "Fechamento";
+}
 
 function setSelectedMonth(ym) {
   state.selectedMonth = ym;
@@ -201,8 +229,17 @@ function setSelectedMonth(ym) {
 monthInput.addEventListener("change", (e) => {
   if (e.target.value) setSelectedMonth(e.target.value);
 });
-document.getElementById("prev-month").addEventListener("click", () => setSelectedMonth(addMonths(state.selectedMonth, -1)));
-document.getElementById("next-month").addEventListener("click", () => setSelectedMonth(addMonths(state.selectedMonth, 1)));
+
+document.getElementById("prev-month").addEventListener("click", () => {
+  const step = state.activeTab === "anual" ? -12 : -1;
+  setSelectedMonth(addMonths(state.selectedMonth, step));
+});
+
+document.getElementById("next-month").addEventListener("click", () => {
+  const step = state.activeTab === "anual" ? 12 : 1;
+  setSelectedMonth(addMonths(state.selectedMonth, step));
+});
+
 document.getElementById("btn-current-cycle").addEventListener("click", () => setSelectedMonth(DEFAULT_CYCLE));
 
 // Abas
@@ -211,10 +248,23 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const target = btn.dataset.tab;
+    state.activeTab = target;
+    updateCycleBadgeUI();
+
     document.getElementById("tab-mensal").style.display = target === "mensal" ? "block" : "none";
     document.getElementById("tab-anual").style.display = target === "anual" ? "block" : "none";
     document.getElementById("tab-projetos").style.display = target === "projetos" ? "block" : "none";
   });
+});
+
+// Botão & Modal de Logs (Auditoria)
+document.getElementById("btn-open-logs").addEventListener("click", () => {
+  renderLogsModal(state.logs, document.getElementById("filter-logs-user").value);
+  openModal("modal-logs");
+});
+
+document.getElementById("filter-logs-user").addEventListener("change", (e) => {
+  renderLogsModal(state.logs, e.target.value);
 });
 
 // Filtros & Gráfico
@@ -252,9 +302,16 @@ document.getElementById("expenses-tbody").addEventListener("click", async (e) =>
   if (action === "toggle-paid") {
     const exp = state.expenses.find((x) => x.id === id);
     if (!exp) return;
+    const nextPaid = btn.dataset.next === "true";
     setSyncState(true, "Salvando...");
-    const paidMonths = { ...(exp.paidMonths || {}), [state.selectedMonth]: btn.dataset.next === "true" };
+    const paidMonths = { ...(exp.paidMonths || {}), [state.selectedMonth]: nextPaid };
     await updateExpense(id, { paidMonths });
+
+    logActivity({
+      action: "Baixa",
+      target: `${exp.title} (${formatMonthHuman(state.selectedMonth)})`,
+      detail: `Status alterado de ${nextPaid ? "Pendente" : "Pago"} para ${nextPaid ? "Pago" : "Pendente"} (${formatBRL(exp.amount)})`
+    });
   }
 
   if (action === "open-deduct") {
@@ -272,9 +329,17 @@ document.getElementById("expenses-tbody").addEventListener("click", async (e) =>
   }
 
   if (action === "delete-expense") {
-    if (!confirm("Deseja excluir esta conta de todos os meses?")) return;
+    const exp = state.expenses.find((x) => x.id === id);
+    if (!exp) return;
+    if (!confirm(`Deseja excluir "${exp.title}" de todos os meses?`)) return;
     setSyncState(true, "Excluindo...");
     await removeExpense(id);
+
+    logActivity({
+      action: "Exclusão",
+      target: exp.title,
+      detail: `Conta removida (${formatBRL(exp.amount)} • ${exp.category} • ${exp.account})`
+    });
     showToast("Conta excluída.");
   }
 });
@@ -294,11 +359,19 @@ document.getElementById("deduction-form").addEventListener("submit", async (e) =
 
   const ym = state.selectedMonth;
   const currentList = Array.isArray(exp.deductions?.[ym]) ? [...exp.deductions[ym]] : [];
+  const prevTotal = currentList.reduce((acc, d) => acc + Number(d.amount || 0), 0);
   currentList.push({ amount: val, note, date: todayStr });
+  const newTotal = prevTotal + val;
 
   setSyncState(true, "Abatendo...");
   await updateExpense(id, {
     deductions: { ...(exp.deductions || {}), [ym]: currentList }
+  });
+
+  logActivity({
+    action: "Abatimento",
+    target: `${exp.title} (${formatMonthHuman(ym)})`,
+    detail: `Abatido +${formatBRL(val)} (${note}) • Total gasto de ${formatBRL(prevTotal)} para ${formatBRL(newTotal)}`
   });
 
   document.getElementById("deduction-form").reset();
@@ -315,12 +388,21 @@ document.getElementById("ded-history-list").addEventListener("click", async (e) 
 
   const ym = state.selectedMonth;
   const currentList = Array.isArray(exp.deductions?.[ym]) ? [...exp.deductions[ym]] : [];
+  const removed = currentList[idx];
   currentList.splice(idx, 1);
 
   setSyncState(true, "Estornando...");
   await updateExpense(id, {
     deductions: { ...(exp.deductions || {}), [ym]: currentList }
   });
+
+  if (removed) {
+    logActivity({
+      action: "Abatimento",
+      target: `${exp.title} (${formatMonthHuman(ym)})`,
+      detail: `Estorno de abatimento: -${formatBRL(removed.amount)} (${removed.note || "Gasto"})`
+    });
+  }
   showToast("Abatimento estornado.");
 });
 
@@ -406,7 +488,7 @@ function updateRulePreview() {
   } else if (type === "budget") {
     const vaNote = chkUseVA.checked
       ? ` Coberta primeiro pelo <strong>VA Ingred</strong> (sai em dinheiro apenas o excedente).`
-      : ` Correndo independente do VA (ideal até a mudança).`;
+      : ` Correndo independente do VA.`;
     preview.innerHTML = `Teto de <strong>${formatBRL(amount)}</strong>/mês a partir de <strong>${formatMonthHuman(start)}</strong>.${vaNote}`;
   } else {
     preview.innerHTML = `Lançamento único de <strong>${formatBRL(amount)}</strong> somente no fechamento de <strong>${formatMonthHuman(start)}</strong>.`;
@@ -521,9 +603,22 @@ document.getElementById("expense-form").addEventListener("submit", async (e) => 
   };
 
   if (id) {
+    const oldExp = state.expenses.find((x) => x.id === id);
     await updateExpense(id, payload);
+    if (oldExp) {
+      logActivity({
+        action: "Edição",
+        target: payload.title,
+        detail: buildDiffSummary(oldExp, payload)
+      });
+    }
   } else {
     await createExpense(payload);
+    logActivity({
+      action: "Inserção",
+      target: payload.title,
+      detail: `Nova conta de ${formatBRL(payload.amount)} • ${payload.category} • Titular: ${payload.owner} • Início: ${formatMonthHuman(startMonth)}`
+    });
   }
 
   closeModal("modal-expense");
@@ -539,11 +634,38 @@ document.getElementById("expense-form").addEventListener("submit", async (e) => 
   }
 });
 
-// Modal Entradas & Reservas
+// Modal Entradas & Reservas (com indicador de Renda Própria vs Herdada)
 function openIncomeModal() {
   const ym = state.selectedMonth;
   document.getElementById("inc-month-label").textContent = formatMonthHuman(ym);
-  const data = getMonthIncomeData(state.incomes, ym);
+  const info = getMonthIncomeInfo(state.incomes, ym);
+  const data = info.data;
+
+  const banner = document.getElementById("inc-source-banner");
+  if (info.isOwn) {
+    banner.className = "income-source-banner own";
+    banner.innerHTML = `
+      <span>✓ Valores próprios salvos para <strong>${formatMonthHuman(ym)}</strong></span>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-month-income" style="padding:2px 8px; font-size:11px;">Resetar p/ herdar anterior</button>
+    `;
+    document.getElementById("btn-reset-month-income").onclick = async () => {
+      if (!confirm(`Remover renda própria de ${formatMonthHuman(ym)} e voltar a herdar do mês anterior?`)) return;
+      await deleteMonthIncome(ym);
+      logActivity({
+        action: "Entradas",
+        target: `Entradas (${formatMonthHuman(ym)})`,
+        detail: `Resetado para herdar valores do mês anterior`
+      });
+      closeModal("modal-income");
+      showToast("Mês resetado para herança automática.");
+    };
+  } else {
+    banner.className = "income-source-banner";
+    banner.innerHTML = info.inheritedFrom
+      ? `<span>ℹ️ Herdando base de <strong>${formatMonthHuman(info.inheritedFrom)}</strong>. Ao salvar, grava renda própria para ${formatMonthHuman(ym)}.</span>`
+      : `<span>ℹ️ Nenhuma entrada base cadastrada ainda. Preencha para iniciar.</span>`;
+  }
+
   document.getElementById("inc-willian").value = data.willian || "";
   document.getElementById("inc-ingred").value = data.ingred || "";
   document.getElementById("inc-va").value = data.vaIngred || "";
@@ -580,18 +702,56 @@ function updateSubtleRatio() {
 
 document.getElementById("income-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  setSyncState(true, "Salvando entradas...");
-  await saveMonthIncome(state.selectedMonth, {
+  const ym = state.selectedMonth;
+  const prevData = getMonthIncomeData(state.incomes, ym);
+
+  const nextData = {
     willian: parseFloat(document.getElementById("inc-willian").value) || 0,
     ingred: parseFloat(document.getElementById("inc-ingred").value) || 0,
     vaIngred: parseFloat(document.getElementById("inc-va").value) || 0,
     extra: parseFloat(document.getElementById("inc-extra").value) || 0,
     ferias: parseFloat(document.getElementById("res-ferias").value) || 0,
     decimo: parseFloat(document.getElementById("res-decimo").value) || 0
+  };
+
+  setSyncState(true, "Salvando entradas...");
+  await saveMonthIncome(ym, nextData);
+
+  const diffs = [];
+  if (Number(prevData.willian || 0) !== nextData.willian) {
+    diffs.push(`Willian de ${formatBRL(prevData.willian || 0)} para ${formatBRL(nextData.willian)}`);
+  }
+  if (Number(prevData.ingred || 0) !== nextData.ingred) {
+    diffs.push(`Ingred de ${formatBRL(prevData.ingred || 0)} para ${formatBRL(nextData.ingred)}`);
+  }
+  if (Number(prevData.vaIngred || 0) !== nextData.vaIngred) {
+    diffs.push(`VA de ${formatBRL(prevData.vaIngred || 0)} para ${formatBRL(nextData.vaIngred)}`);
+  }
+  if (Number(prevData.extra || 0) !== nextData.extra) {
+    diffs.push(`Extras de ${formatBRL(prevData.extra || 0)} para ${formatBRL(nextData.extra)}`);
+  }
+
+  logActivity({
+    action: "Entradas",
+    target: `Entradas & Reservas (${formatMonthHuman(ym)})`,
+    detail: diffs.length > 0 ? diffs.join(" • ") : "Entradas confirmadas para o mês"
   });
+
   closeModal("modal-income");
   setSyncState(false, "Sincronizado");
   showToast("Entradas e reservas atualizadas!");
+});
+
+// Simulador de Transição para o À Vista
+document.getElementById("sim-expense-select").addEventListener("change", (e) => {
+  if (e.target.value) {
+    document.getElementById("sim-monthly-amount").value = e.target.value;
+  }
+  renderCashTransitionSimulator();
+});
+
+["sim-monthly-amount", "sim-effort-amount", "sim-start-month"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", renderCashTransitionSimulator);
 });
 
 // Modal Projetos
@@ -604,13 +764,20 @@ document.getElementById("btn-open-project").addEventListener("click", () => {
 document.getElementById("project-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   setSyncState(true, "Salvando projeto...");
-  await createProject({
-    title: document.getElementById("proj-title").value.trim(),
-    amount: parseFloat(document.getElementById("proj-amount").value),
-    installments: parseInt(document.getElementById("proj-installments").value, 10),
-    targetMonth: document.getElementById("proj-target-month").value,
-    category: document.getElementById("proj-category").value
+  const title = document.getElementById("proj-title").value.trim();
+  const amount = parseFloat(document.getElementById("proj-amount").value);
+  const installments = parseInt(document.getElementById("proj-installments").value, 10);
+  const targetMonth = document.getElementById("proj-target-month").value;
+  const category = document.getElementById("proj-category").value;
+
+  await createProject({ title, amount, installments, targetMonth, category });
+
+  logActivity({
+    action: "Inserção",
+    target: `Projeto: ${title}`,
+    detail: `Planejado ${formatBRL(amount)} (${installments}x) para ${formatMonthHuman(targetMonth)}`
   });
+
   closeModal("modal-project");
   setSyncState(false, "Sincronizado");
   showToast("Projeto salvo!");
@@ -623,8 +790,16 @@ document.getElementById("projects-container").addEventListener("click", async (e
   const id = btn.dataset.id;
 
   if (action === "delete-project") {
+    const proj = state.projects.find((p) => p.id === id);
     if (!confirm("Remover este projeto da lista?")) return;
     await removeProject(id);
+    if (proj) {
+      logActivity({
+        action: "Exclusão",
+        target: `Projeto: ${proj.title}`,
+        detail: `Projeto removido da lista (${formatBRL(proj.amount)})`
+      });
+    }
     showToast("Projeto removido.");
   }
 
@@ -649,6 +824,13 @@ document.getElementById("projects-container").addEventListener("click", async (e
     });
 
     await removeProject(id);
+
+    logActivity({
+      action: "Inserção",
+      target: proj.title,
+      detail: `Projeto efetivado nas contas: ${inst}x de ${formatBRL(parcelAmount)} a partir de ${formatMonthHuman(proj.targetMonth)}`
+    });
+
     showToast(
       `Projeto efetivado em ${formatMonthHuman(proj.targetMonth)}!`,
       `Ver ${formatMonthHuman(proj.targetMonth)}`,
