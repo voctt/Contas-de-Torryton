@@ -1,21 +1,48 @@
 export const DEFAULT_CATEGORIES = [
+  "Casamento & Celebração",
   "Contas da Casa (Utilidades)",
   "Habitação & Móveis",
   "Obrigações PJ & Impostos",
   "Veículo & Transporte",
   "Alimentação & Mercado",
   "Pessoais, Pets & Assinaturas",
-  "Acordos & Empréstimos"
+  "Acordos & Empréstimos",
+  "Ensino"
 ];
 
+export const CATEGORY_ICONS = {
+  "Casamento & Celebração": "💍",
+  "Contas da Casa (Utilidades)": "🏠",
+  "Habitação & Móveis": "🛋️",
+  "Obrigações PJ & Impostos": "💼",
+  "Veículo & Transporte": "🚗",
+  "Alimentação & Mercado": "🛒",
+  "Pessoais, Pets & Assinaturas": "🐾",
+  "Acordos & Empréstimos": "💳",
+  "Ensino": "🎓"
+};
+
+export function getCategoryIcon(category) {
+  return CATEGORY_ICONS[category] || "📌";
+}
+
+export function formatCategoryWithIcon(category) {
+  if (!category) return "";
+  return `${getCategoryIcon(category)} ${category}`;
+}
+
 export const CATEGORY_KEYWORDS = [
+  {
+    category: "Casamento & Celebração",
+    words: ["casamento", "buffet", "alianca", "vestido", "terno", "noiva", "noivo", "festa", "decoracao", "convite", "igreja", "cartorio", "cerimonial", "fotografo", "filmagem", "lua de mel"]
+  },
   {
     category: "Contas da Casa (Utilidades)",
     words: ["agua", "luz", "energia", "copel", "sanepar", "internet", "fibra", "wi-fi", "wifi", "condominio", "gas", "iptu", "lixo"]
   },
   {
     category: "Habitação & Móveis",
-    words: ["aluguel", "apartamento", "ape", "prestacao ap", "moveis", "sofa", "cama", "guarda-roupa", "geladeira", "fogao", "eletro", "decoracao", "mesa", "cadeira"]
+    words: ["aluguel", "apartamento", "ape", "prestacao ap", "moveis", "sofa", "cama", "guarda-roupa", "geladeira", "fogao", "eletro", "mesa", "cadeira"]
   },
   {
     category: "Obrigações PJ & Impostos",
@@ -31,11 +58,15 @@ export const CATEGORY_KEYWORDS = [
   },
   {
     category: "Pessoais, Pets & Assinaturas",
-    words: ["celular", "tim", "vivo", "claro", "spotify", "netflix", "roupa", "camisa", "tenis", "barbearia", "cabelo", "pet", "racao", "coleira", "cachorro", "gato", "veterinario", "tare", "shoyo", "catarina", "teclado", "oculos"]
+    words: ["celular", "tim", "vivo", "claro", "spotify", "netflix", "amazon", "roupa", "camisa", "tenis", "barbearia", "cabelo", "pet", "racao", "coleira", "cachorro", "gato", "veterinario", "tare", "shoyo", "catarina", "teclado", "oculos"]
   },
   {
     category: "Acordos & Empréstimos",
-    words: ["acordo", "parcelamento fatura", "emprestimo", "fatura anterior", "renegociacao"]
+    words: ["acordo", "parcelamento fatura", "emprestimo", "fatura anterior", "renegociacao", "parcelado cartao"]
+  },
+  {
+    category: "Ensino",
+    words: ["curso", "faculdade", "ingles", "open english", "livro", "mensalidade escolar", "pos", "ensino"]
   }
 ];
 
@@ -100,12 +131,33 @@ export function suggestCategory(titleText, existingExpenses = []) {
   return null;
 }
 
-export function getMonthIncomeData(incomesMap, ym) {
-  if (incomesMap[ym]) return incomesMap[ym];
+export function getMonthIncomeInfo(incomesMap, ym) {
+  if (incomesMap[ym]) {
+    return {
+      data: incomesMap[ym],
+      isOwn: true,
+      inheritedFrom: null
+    };
+  }
   const keys = Object.keys(incomesMap).sort();
   const prevKeys = keys.filter((k) => k < ym);
-  if (prevKeys.length > 0) return incomesMap[prevKeys[prevKeys.length - 1]];
-  return { willian: 0, ingred: 0, vaIngred: 0, extra: 0, ferias: 0, decimo: 0 };
+  if (prevKeys.length > 0) {
+    const sourceYM = prevKeys[prevKeys.length - 1];
+    return {
+      data: incomesMap[sourceYM],
+      isOwn: false,
+      inheritedFrom: sourceYM
+    };
+  }
+  return {
+    data: { willian: 0, ingred: 0, vaIngred: 0, extra: 0, ferias: 0, decimo: 0 },
+    isOwn: false,
+    inheritedFrom: null
+  };
+}
+
+export function getMonthIncomeData(incomesMap, ym) {
+  return getMonthIncomeInfo(incomesMap, ym).data;
 }
 
 export function resolveExpenseForMonth(exp, targetYM, monthVA = 0) {
@@ -233,4 +285,66 @@ export function matchesChartFilter(item, chartFilter) {
     return label === chartFilter.value;
   }
   return true;
+}
+
+// Comparador De -> Para para Auditoria (Logs)
+export function buildDiffSummary(oldExp, newExp) {
+  const changes = [];
+  if (oldExp.title !== newExp.title) {
+    changes.push(`Nome de "${oldExp.title}" para "${newExp.title}"`);
+  }
+  if (Number(oldExp.amount) !== Number(newExp.amount)) {
+    changes.push(`Valor de ${formatBRL(oldExp.amount)} para ${formatBRL(newExp.amount)}`);
+  }
+  if (oldExp.category !== newExp.category) {
+    changes.push(`Categoria de "${oldExp.category}" para "${newExp.category}"`);
+  }
+  if ((oldExp.owner || "Casa") !== (newExp.owner || "Casa")) {
+    changes.push(`Titular de ${oldExp.owner || "Casa"} para ${newExp.owner || "Casa"}`);
+  }
+  if (oldExp.account !== newExp.account) {
+    changes.push(`Onde pagar de "${oldExp.account}" para "${newExp.account}"`);
+  }
+  if (oldExp.type !== newExp.type) {
+    const mapT = { fixed: "Fixa", installment: "Parcelada", budget: "Projeção", single: "Só este mês" };
+    changes.push(`Tipo de ${mapT[oldExp.type] || oldExp.type} para ${mapT[newExp.type] || newExp.type}`);
+  }
+  if ((oldExp.endMonth || null) !== (newExp.endMonth || null)) {
+    const oldEnd = oldExp.endMonth ? formatMonthHuman(oldExp.endMonth) : "Sem fim";
+    const newEnd = newExp.endMonth ? formatMonthHuman(newExp.endMonth) : "Sem fim";
+    changes.push(`Término de ${oldEnd} para ${newEnd}`);
+  }
+  return changes.length > 0 ? changes.join(" • ") : "Dados atualizados sem alteração de valores";
+}
+
+// Simulador de Transição do Cartão para o À Vista
+export function simulateCashTransition(monthlyAmount, monthlyEffort, startYM) {
+  const total = Number(monthlyAmount || 0);
+  const effort = Number(monthlyEffort || 0);
+  if (total <= 0 || effort <= 0) {
+    return { monthsToZero: 0, steps: [] };
+  }
+
+  const monthsToZero = Math.ceil(total / effort);
+  const steps = [];
+
+  for (let i = 0; i < monthsToZero; i++) {
+    const ym = addMonths(startYM, i);
+    const paidCashNow = Math.min(total, effort * (i + 1));
+    const remainingOnCard = Math.max(0, total - paidCashNow);
+    const prevCardBill = i === 0 ? total : Math.max(0, total - effort * i);
+    const actualOutflowThisMonth = prevCardBill + (paidCashNow - (total - prevCardBill));
+
+    steps.push({
+      stepNumber: i + 1,
+      ym,
+      labelMonth: formatMonthHuman(ym),
+      paidCashNow,
+      remainingOnCard,
+      actualOutflowThisMonth,
+      isZeroed: remainingOnCard === 0
+    });
+  }
+
+  return { monthsToZero, steps };
 }
