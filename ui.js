@@ -5,7 +5,8 @@ import {
   addMonths,
   resolveExpenseForMonth,
   getMonthIncomeData,
-  buildChartData
+  buildChartData,
+  matchesChartFilter
 } from "./rules.js";
 
 let pieChartInstance = null;
@@ -91,55 +92,62 @@ export function renderKPIs(state) {
   const ownerFilter = document.getElementById("filter-owner")?.value || "ALL";
 
   const incData = getMonthIncomeData(state.incomes, ym);
+  const monthVA = Number(incData.vaIngred || 0);
   let totalIncome = Number(incData.willian || 0) + Number(incData.ingred || 0) + Number(incData.extra || 0);
   const totalReserves = Number(incData.ferias || 0) + Number(incData.decimo || 0);
 
   const incomeTitleEl = document.getElementById("kpi-income-title");
   const incomeSubEl = document.getElementById("kpi-income-sub");
 
+  let subLabel = "Entradas líquidas da casa";
   if (ownerFilter === "Willian") {
     totalIncome = Number(incData.willian || 0) + Number(incData.extra || 0);
-    incomeTitleEl.textContent = "Entrada Individual (Willian)";
-    incomeSubEl.textContent = "Filtro ativo: apenas contas Willian";
+    incomeTitleEl.textContent = "Entrada Líquida (Willian)";
+    subLabel = "Filtro ativo: apenas contas Willian";
   } else if (ownerFilter === "Ingred") {
     totalIncome = Number(incData.ingred || 0);
-    incomeTitleEl.textContent = "Entrada Individual (Ingred)";
-    incomeSubEl.textContent = "Filtro ativo: apenas contas Ingred";
+    incomeTitleEl.textContent = "Entrada Líquida (Ingred)";
+    subLabel = "Filtro ativo: apenas contas Ingred";
   } else if (ownerFilter === "Casa") {
     incomeTitleEl.textContent = "Renda Conjunta da Casa";
-    incomeSubEl.textContent = "Filtro ativo: contas conjuntas da Casa";
+    subLabel = "Filtro ativo: contas conjuntas";
   } else {
     incomeTitleEl.textContent = "Renda Conjunta do Mês";
-    incomeSubEl.textContent = "Entradas somadas da casa";
   }
 
-  let currentItems = state.expenses.map((e) => resolveExpenseForMonth(e, ym)).filter(Boolean);
-  let prevItems = state.expenses.map((e) => resolveExpenseForMonth(e, prevYM)).filter(Boolean);
+  const showVA = monthVA > 0 && ownerFilter !== "Willian";
+  incomeSubEl.innerHTML = `
+    <span>${subLabel}</span>
+    ${showVA ? `<span class="badge badge-purple" title="Saldo carimbado de mercado (não soma no saldo livre em dinheiro)">VA: ${formatBRL(monthVA)}</span>` : ""}
+  `;
+
+  let currentItems = state.expenses.map((e) => resolveExpenseForMonth(e, ym, monthVA)).filter(Boolean);
+  let prevItems = state.expenses.map((e) => resolveExpenseForMonth(e, prevYM, monthVA)).filter(Boolean);
 
   if (ownerFilter !== "ALL") {
     currentItems = currentItems.filter((i) => i.owner === ownerFilter);
     prevItems = prevItems.filter((i) => i.owner === ownerFilter);
   }
 
-  const totalExpenses = currentItems.reduce((acc, item) => acc + item.effectiveAmount, 0);
-  const prevExpenses = prevItems.reduce((acc, item) => acc + item.effectiveAmount, 0);
+  const totalCashExpenses = currentItems.reduce((acc, item) => acc + item.cashImpact, 0);
+  const prevCashExpenses = prevItems.reduce((acc, item) => acc + item.cashImpact, 0);
 
   const paidTotal = currentItems.reduce((acc, i) => acc + i.paidAmount, 0);
   const pendingTotal = currentItems.reduce((acc, i) => acc + i.pendingAmount, 0);
   const pendingCount = currentItems.filter((i) => !i.isPaid).length;
 
   const reservesApplied = ownerFilter === "ALL" || ownerFilter === "Casa" ? totalReserves : 0;
-  const freeBalance = totalIncome - totalExpenses - reservesApplied;
+  const freeBalance = totalIncome - totalCashExpenses - reservesApplied;
 
   document.getElementById("kpi-income").textContent = formatBRL(totalIncome);
-  document.getElementById("kpi-expenses").textContent = formatBRL(totalExpenses);
+  document.getElementById("kpi-expenses").textContent = formatBRL(totalCashExpenses);
 
-  const commitPct = totalIncome > 0 ? ((totalExpenses / totalIncome) * 100).toFixed(1) : "0.0";
-  document.getElementById("kpi-commit-pct").textContent = `${commitPct}% da renda comprometida`;
+  const commitPct = totalIncome > 0 ? ((totalCashExpenses / totalIncome) * 100).toFixed(1) : "0.0";
+  document.getElementById("kpi-commit-pct").textContent = `${commitPct}% da renda líquida`;
 
   const reflexoEl = document.getElementById("kpi-reflexo");
-  if (prevExpenses > 0) {
-    const diffPct = (((totalExpenses - prevExpenses) / prevExpenses) * 100).toFixed(1);
+  if (prevCashExpenses > 0) {
+    const diffPct = (((totalCashExpenses - prevCashExpenses) / prevCashExpenses) * 100).toFixed(1);
     const sign = diffPct > 0 ? "+" : "";
     reflexoEl.textContent = `${sign}${diffPct}% vs anterior`;
     reflexoEl.className = `badge ${diffPct > 0 ? "badge-danger" : "badge-success"}`;
@@ -158,24 +166,29 @@ export function renderKPIs(state) {
   document.getElementById("kpi-reserves-badge").textContent = `Reservas: ${formatBRL(reservesApplied)}`;
 }
 
-export function renderMonthlyTable(state) {
+export function renderMonthlyTable(state, onChartSliceClick) {
   const tbody = document.getElementById("expenses-tbody");
   const ym = state.selectedMonth;
+  const incData = getMonthIncomeData(state.incomes, ym);
+  const monthVA = Number(incData.vaIngred || 0);
+
   const ownerFilter = document.getElementById("filter-owner").value;
   const catFilter = document.getElementById("filter-category").value;
   const accFilter = document.getElementById("filter-account").value;
   const stFilter = document.getElementById("filter-status").value;
 
-  let items = state.expenses.map((e) => resolveExpenseForMonth(e, ym)).filter(Boolean);
+  let baseItems = state.expenses.map((e) => resolveExpenseForMonth(e, ym, monthVA)).filter(Boolean);
 
-  if (ownerFilter !== "ALL") items = items.filter((i) => i.owner === ownerFilter);
-  if (catFilter !== "ALL") items = items.filter((i) => i.category === catFilter);
-  if (accFilter !== "ALL") items = items.filter((i) => i.account === accFilter);
-  if (stFilter === "paid") items = items.filter((i) => i.isPaid);
-  if (stFilter === "pending") items = items.filter((i) => !i.isPaid);
+  if (ownerFilter !== "ALL") baseItems = baseItems.filter((i) => i.owner === ownerFilter);
+  if (catFilter !== "ALL") baseItems = baseItems.filter((i) => i.category === catFilter);
+  if (accFilter !== "ALL") baseItems = baseItems.filter((i) => i.account === accFilter);
+  if (stFilter === "paid") baseItems = baseItems.filter((i) => i.isPaid);
+  if (stFilter === "pending") baseItems = baseItems.filter((i) => !i.isPaid);
 
-  // Atualiza gráfico com os itens filtrados do mês
-  renderPieChart(items);
+  // Atualiza gráfico com baseItems antes de aplicar o clique da fatia, para permitir alternar fatias
+  renderPieChart(baseItems, state.chartFilter, onChartSliceClick);
+
+  const items = baseItems.filter((i) => matchesChartFilter(i, state.chartFilter));
 
   items.sort((a, b) => {
     if (a.isPaid !== b.isPaid) return a.isPaid ? 1 : -1;
@@ -220,6 +233,11 @@ export function renderMonthlyTable(state) {
           ? `<button type="button" class="btn-abater" data-action="open-deduct" data-id="${item.id}" title="Registrar gasto e abater da projeção">+ Abater</button>`
           : "";
 
+      const vaTagHTML =
+        item.type === "budget" && item.useVA && item.vaCovered > 0
+          ? `<div style="font-size:10.5px; color:var(--purple); font-weight:600;">VA cobre ${formatBRL(item.vaCovered)}</div>`
+          : "";
+
       return `
         <tr class="${item.isPaid ? "row-paid" : ""}">
           <td>${statusCellHTML}</td>
@@ -234,6 +252,7 @@ export function renderMonthlyTable(state) {
           <td style="font-size:12.5px; font-weight:500;">${escapeHTML(item.account)}</td>
           <td class="amount-cell">
             ${formatBRL(item.effectiveAmount)}
+            ${vaTagHTML}
             ${item.type === "budget" && item.deductedTotal > item.budgetCap ? `<div style="font-size:10.5px; color:var(--danger);">Teto: ${formatBRL(item.budgetCap)}</div>` : ""}
           </td>
           <td>
@@ -249,12 +268,19 @@ export function renderMonthlyTable(state) {
     .join("");
 }
 
-export function renderPieChart(items) {
+export function renderPieChart(items, chartFilter, onSliceClick) {
   const canvas = document.getElementById("expenses-pie-chart");
   const legendContainer = document.getElementById("chart-legend-list");
+  const clearBtn = document.getElementById("btn-clear-chart-filter");
   if (!canvas || !legendContainer) return;
 
   const mode = document.getElementById("chart-mode")?.value || "category";
+  const activeValue = chartFilter?.mode === mode ? chartFilter.value : null;
+
+  if (clearBtn) {
+    clearBtn.style.display = activeValue ? "inline-block" : "none";
+  }
+
   const { labels, values } = buildChartData(items, mode);
   const total = values.reduce((a, b) => a + b, 0);
 
@@ -268,7 +294,13 @@ export function renderPieChart(items) {
     return;
   }
 
-  const colors = labels.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]);
+  const bgColors = labels.map((lbl, i) => {
+    const base = CHART_COLORS[i % CHART_COLORS.length];
+    if (!activeValue || activeValue === lbl) return base;
+    return `${base}44`;
+  });
+
+  const offsets = labels.map((lbl) => (activeValue === lbl ? 14 : 0));
 
   pieChartInstance = new Chart(canvas, {
     type: "doughnut",
@@ -277,16 +309,23 @@ export function renderPieChart(items) {
       datasets: [
         {
           data: values,
-          backgroundColor: colors,
+          backgroundColor: bgColors,
           borderWidth: 2,
-          borderColor: "#FFFFFF"
+          borderColor: "#FFFFFF",
+          offset: offsets
         }
       ]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      cutout: "62%",
+      cutout: "60%",
+      onClick: (_event, elements) => {
+        if (!elements || elements.length === 0) return;
+        const idx = elements[0].index;
+        const clickedLabel = labels[idx];
+        if (onSliceClick) onSliceClick(mode, clickedLabel);
+      },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -306,10 +345,12 @@ export function renderPieChart(items) {
     .map((lbl, idx) => {
       const val = values[idx];
       const pct = ((val / total) * 100).toFixed(1);
+      const isSelected = activeValue === lbl;
+      const isDimmed = activeValue && !isSelected;
       return `
-        <div class="legend-item">
+        <div class="legend-item ${isSelected ? "active" : ""} ${isDimmed ? "dimmed" : ""}" data-chart-label="${escapeHTML(lbl)}">
           <div class="legend-left">
-            <span class="legend-dot" style="background:${colors[idx]}"></span>
+            <span class="legend-dot" style="background:${CHART_COLORS[idx % CHART_COLORS.length]}"></span>
             <span>${escapeHTML(lbl)}</span>
           </div>
           <div class="legend-right">${formatBRL(val)} <span style="color:var(--text-muted); font-weight:400;">(${pct}%)</span></div>
@@ -319,8 +360,8 @@ export function renderPieChart(items) {
     .join("");
 }
 
-export function renderDeductionModalContent(exp, ym) {
-  const resolved = resolveExpenseForMonth(exp, ym);
+export function renderDeductionModalContent(exp, ym, monthVA = 0) {
+  const resolved = resolveExpenseForMonth(exp, ym, monthVA);
   if (!resolved) return;
 
   document.getElementById("ded-modal-title").textContent = `Projeção: ${exp.title} (${formatMonthHuman(ym)})`;
@@ -328,6 +369,13 @@ export function renderDeductionModalContent(exp, ym) {
 
   const pct = resolved.budgetCap > 0 ? Math.min(100, Math.round((resolved.deductedTotal / resolved.budgetCap) * 100)) : 0;
   const isOver = resolved.deductedTotal > resolved.budgetCap;
+
+  const vaBanner =
+    resolved.useVA && monthVA > 0
+      ? `<div style="font-size:12px; color:var(--purple); margin-top:6px; padding-top:6px; border-top:1px dashed #DDD6FE;">
+           💳 Cobertura VA Ingred: <strong>${formatBRL(resolved.vaCovered)}</strong> • Saída em dinheiro: <strong>${formatBRL(resolved.cashImpact)}</strong>
+         </div>`
+      : "";
 
   document.getElementById("ded-summary-box").innerHTML = `
     <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
@@ -340,6 +388,7 @@ export function renderDeductionModalContent(exp, ym) {
     <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
       Total já abatido: <strong>${formatBRL(resolved.deductedTotal)}</strong> (${pct}%)
     </div>
+    ${vaBanner}
   `;
 
   const historyList = document.getElementById("ded-history-list");
@@ -378,15 +427,17 @@ export function renderAnnualMatrix(state) {
 
   state.expenses.forEach((exp) => {
     months.forEach((ym, idx) => {
-      const resolved = resolveExpenseForMonth(exp, ym);
+      const incData = getMonthIncomeData(state.incomes, ym);
+      const monthVA = Number(incData.vaIngred || 0);
+      const resolved = resolveExpenseForMonth(exp, ym, monthVA);
       if (resolved) {
         if (ownerFilter !== "ALL" && resolved.owner !== ownerFilter) return;
         const key = `${exp.title}__${exp.account}`;
         if (!rowsMap.has(key)) {
           rowsMap.set(key, { title: exp.title, account: exp.account, values: Array(12).fill(0) });
         }
-        rowsMap.get(key).values[idx] += resolved.effectiveAmount;
-        monthlyTotals[idx] += resolved.effectiveAmount;
+        rowsMap.get(key).values[idx] += resolved.cashImpact;
+        monthlyTotals[idx] += resolved.cashImpact;
       }
     });
   });
