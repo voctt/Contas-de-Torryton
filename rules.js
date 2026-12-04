@@ -1,0 +1,212 @@
+export const DEFAULT_CATEGORIES = [
+  "Contas da Casa (Utilidades)",
+  "Habitação & Móveis",
+  "Obrigações PJ & Impostos",
+  "Veículo & Transporte",
+  "Alimentação & Mercado",
+  "Pessoais, Pets & Assinaturas",
+  "Acordos & Empréstimos"
+];
+
+export const CATEGORY_KEYWORDS = [
+  {
+    category: "Contas da Casa (Utilidades)",
+    words: ["agua", "luz", "energia", "copel", "sanepar", "internet", "fibra", "wi-fi", "wifi", "condominio", "gas", "iptu", "lixo"]
+  },
+  {
+    category: "Habitação & Móveis",
+    words: ["aluguel", "apartamento", "ape", "prestacao ap", "moveis", "sofa", "cama", "guarda-roupa", "geladeira", "fogao", "eletro", "decoracao", "mesa", "cadeira"]
+  },
+  {
+    category: "Obrigações PJ & Impostos",
+    words: ["imposto", "simples", "das", "inss", "contabilidade", "contador", "notebook", "locacao", "ir", "receita", "nota", "nf", "cnpj", "certificado"]
+  },
+  {
+    category: "Veículo & Transporte",
+    words: ["carro", "ds5", "combustivel", "gasolina", "etanol", "diesel", "posto", "revisao", "manutencao", "pneu", "ipva", "seguro", "oleo", "mecanico", "estacionamento", "pedagio"]
+  },
+  {
+    category: "Alimentação & Mercado",
+    words: ["mercado", "supermercado", "comida", "rancho", "acougue", "feira", "ifood", "padaria", "lanche", "restaurante", "pizza"]
+  },
+  {
+    category: "Pessoais, Pets & Assinaturas",
+    words: ["celular", "tim", "vivo", "claro", "spotify", "netflix", "roupa", "camisa", "tenis", "barbearia", "cabelo", "pet", "racao", "coleira", "cachorro", "gato", "veterinario", "tare", "shoyo", "catarina", "teclado", "oculos"]
+  },
+  {
+    category: "Acordos & Empréstimos",
+    words: ["acordo", "parcelamento fatura", "emprestimo", "fatura anterior", "renegociacao"]
+  }
+];
+
+export function getNextClosingMonth() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function normalizeText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+export function formatBRL(val) {
+  return Number(val || 0).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL"
+  });
+}
+
+export function formatMonthHuman(ym) {
+  if (!ym) return "";
+  const [y, m] = ym.split("-").map(Number);
+  const months = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+  return `${months[m - 1]}/${y}`;
+}
+
+export function monthDiff(startYM, targetYM) {
+  const [sy, sm] = startYM.split("-").map(Number);
+  const [ty, tm] = targetYM.split("-").map(Number);
+  return (ty - sy) * 12 + (tm - sm);
+}
+
+export function addMonths(ym, delta) {
+  const [y, m] = ym.split("-").map(Number);
+  const date = new Date(y, m - 1 + delta, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function suggestCategory(titleText, existingExpenses = []) {
+  const norm = normalizeText(titleText).trim();
+  if (norm.length < 2) return null;
+
+  const historical = existingExpenses.find((e) => {
+    const eNorm = normalizeText(e.title);
+    return eNorm === norm || (norm.length >= 4 && eNorm.includes(norm));
+  });
+  if (historical && historical.category) {
+    return historical.category;
+  }
+
+  for (const group of CATEGORY_KEYWORDS) {
+    for (const kw of group.words) {
+      if (norm.includes(kw)) {
+        return group.category;
+      }
+    }
+  }
+  return null;
+}
+
+export function resolveExpenseForMonth(exp, targetYM) {
+  const diff = monthDiff(exp.startMonth, targetYM);
+  if (diff < 0) return null;
+
+  const owner = exp.owner || "Casa";
+  const baseAmount = Number(exp.overrides?.[targetYM] ?? exp.amount);
+
+  if (exp.type === "single") {
+    if (diff !== 0) return null;
+    const isPaid = Boolean(exp.paidMonths?.[targetYM]);
+    return {
+      ...exp,
+      owner,
+      effectiveAmount: baseAmount,
+      paidAmount: isPaid ? baseAmount : 0,
+      pendingAmount: isPaid ? 0 : baseAmount,
+      labelType: "Só este mês",
+      typeGroup: "Avulso",
+      isPaid
+    };
+  }
+
+  if (exp.type === "fixed") {
+    if (exp.endMonth && monthDiff(exp.endMonth, targetYM) > 0) return null;
+    const isPaid = Boolean(exp.paidMonths?.[targetYM]);
+    return {
+      ...exp,
+      owner,
+      effectiveAmount: baseAmount,
+      paidAmount: isPaid ? baseAmount : 0,
+      pendingAmount: isPaid ? 0 : baseAmount,
+      labelType: exp.endMonth ? `Fixa (até ${formatMonthHuman(exp.endMonth)})` : "Fixa mensal",
+      typeGroup: "Fixa",
+      isPaid
+    };
+  }
+
+  if (exp.type === "installment") {
+    const currentInst = Number(exp.instCurrent || 1) + diff;
+    const totalInst = Number(exp.instTotal || 1);
+    if (currentInst > totalInst) return null;
+    const isPaid = Boolean(exp.paidMonths?.[targetYM]);
+    return {
+      ...exp,
+      owner,
+      effectiveAmount: baseAmount,
+      paidAmount: isPaid ? baseAmount : 0,
+      pendingAmount: isPaid ? 0 : baseAmount,
+      labelType: `Parcela ${currentInst}/${totalInst}`,
+      typeGroup: "Parcelada",
+      isPaid
+    };
+  }
+
+  if (exp.type === "budget") {
+    if (exp.endMonth && monthDiff(exp.endMonth, targetYM) > 0) return null;
+    const monthDeductions = Array.isArray(exp.deductions?.[targetYM]) ? exp.deductions[targetYM] : [];
+    const deductedTotal = monthDeductions.reduce((acc, d) => acc + Number(d.amount || 0), 0);
+    const manualClosed = Boolean(exp.paidMonths?.[targetYM]);
+
+    // Comprometido protege pelo maior valor entre o teto projetado e o que já foi gasto
+    const effectiveAmount = Math.max(baseAmount, deductedTotal);
+    const remainingBudget = manualClosed ? 0 : Math.max(0, baseAmount - deductedTotal);
+    const isPaid = manualClosed || deductedTotal >= baseAmount;
+
+    return {
+      ...exp,
+      owner,
+      budgetCap: baseAmount,
+      deductedTotal,
+      deductionList: monthDeductions,
+      remainingBudget,
+      effectiveAmount,
+      paidAmount: manualClosed ? effectiveAmount : deductedTotal,
+      pendingAmount: remainingBudget,
+      labelType: exp.endMonth ? `Projeção (até ${formatMonthHuman(exp.endMonth)})` : "Projeção mensal",
+      typeGroup: "Projeção",
+      isPaid
+    };
+  }
+
+  return null;
+}
+
+export function getMonthIncomeData(incomesMap, ym) {
+  if (incomesMap[ym]) return incomesMap[ym];
+  const keys = Object.keys(incomesMap).sort();
+  const prevKeys = keys.filter((k) => k < ym);
+  if (prevKeys.length > 0) return incomesMap[prevKeys[prevKeys.length - 1]];
+  return { willian: 0, ingred: 0, extra: 0, ferias: 0, decimo: 0 };
+}
+
+export function buildChartData(items, mode = "category") {
+  const groups = new Map();
+
+  items.forEach((item) => {
+    let key = item.category;
+    if (mode === "type") key = item.typeGroup;
+    if (mode === "owner") {
+      key = item.owner === "Casa" ? "Casa (Conjunto)" : item.owner;
+    }
+    groups.set(key, (groups.get(key) || 0) + item.effectiveAmount);
+  });
+
+  const sorted = [...groups.entries()].sort((a, b) => b[1] - a[1]);
+  return {
+    labels: sorted.map(([k]) => k),
+    values: sorted.map(([, v]) => Number(v.toFixed(2)))
+  };
+}
