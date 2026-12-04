@@ -231,8 +231,8 @@ export function resolveExpenseForMonth(exp, targetYM, monthVA = 0) {
     const cashImpact = Math.max(0, effectiveAmount - vaCovered);
 
     const remainingBudget = manualClosed ? 0 : Math.max(0, baseAmount - deductedTotal);
-    const cashPending = manualClosed ? 0 : Math.max(0, remainingBudget - Math.max(0, vaCovered - deductedTotal));
-    const cashPaid = Math.max(0, cashImpact - cashPending);
+    const cashPaid = manualClosed ? cashImpact : 0;
+    const cashPending = manualClosed ? 0 : cashImpact;
     const savedAmount = manualClosed ? Math.max(0, baseAmount - deductedTotal) : 0;
     const isPaid = manualClosed;
 
