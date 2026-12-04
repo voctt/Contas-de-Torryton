@@ -100,7 +100,15 @@ export function suggestCategory(titleText, existingExpenses = []) {
   return null;
 }
 
-export function resolveExpenseForMonth(exp, targetYM) {
+export function getMonthIncomeData(incomesMap, ym) {
+  if (incomesMap[ym]) return incomesMap[ym];
+  const keys = Object.keys(incomesMap).sort();
+  const prevKeys = keys.filter((k) => k < ym);
+  if (prevKeys.length > 0) return incomesMap[prevKeys[prevKeys.length - 1]];
+  return { willian: 0, ingred: 0, vaIngred: 0, extra: 0, ferias: 0, decimo: 0 };
+}
+
+export function resolveExpenseForMonth(exp, targetYM, monthVA = 0) {
   const diff = monthDiff(exp.startMonth, targetYM);
   if (diff < 0) return null;
 
@@ -114,6 +122,8 @@ export function resolveExpenseForMonth(exp, targetYM) {
       ...exp,
       owner,
       effectiveAmount: baseAmount,
+      cashImpact: baseAmount,
+      vaCovered: 0,
       paidAmount: isPaid ? baseAmount : 0,
       pendingAmount: isPaid ? 0 : baseAmount,
       labelType: "Só este mês",
@@ -129,6 +139,8 @@ export function resolveExpenseForMonth(exp, targetYM) {
       ...exp,
       owner,
       effectiveAmount: baseAmount,
+      cashImpact: baseAmount,
+      vaCovered: 0,
       paidAmount: isPaid ? baseAmount : 0,
       pendingAmount: isPaid ? 0 : baseAmount,
       labelType: exp.endMonth ? `Fixa (até ${formatMonthHuman(exp.endMonth)})` : "Fixa mensal",
@@ -146,6 +158,8 @@ export function resolveExpenseForMonth(exp, targetYM) {
       ...exp,
       owner,
       effectiveAmount: baseAmount,
+      cashImpact: baseAmount,
+      vaCovered: 0,
       paidAmount: isPaid ? baseAmount : 0,
       pendingAmount: isPaid ? 0 : baseAmount,
       labelType: `Parcela ${currentInst}/${totalInst}`,
@@ -160,21 +174,28 @@ export function resolveExpenseForMonth(exp, targetYM) {
     const deductedTotal = monthDeductions.reduce((acc, d) => acc + Number(d.amount || 0), 0);
     const manualClosed = Boolean(exp.paidMonths?.[targetYM]);
 
-    // Comprometido protege pelo maior valor entre o teto projetado e o que já foi gasto
     const effectiveAmount = Math.max(baseAmount, deductedTotal);
+    const vaCovered = exp.useVA ? Math.min(effectiveAmount, Number(monthVA || 0)) : 0;
+    const cashImpact = Math.max(0, effectiveAmount - vaCovered);
+
     const remainingBudget = manualClosed ? 0 : Math.max(0, baseAmount - deductedTotal);
+    const cashPending = manualClosed ? 0 : Math.max(0, remainingBudget - Math.max(0, vaCovered - deductedTotal));
+    const cashPaid = Math.max(0, cashImpact - cashPending);
     const isPaid = manualClosed || deductedTotal >= baseAmount;
 
     return {
       ...exp,
       owner,
+      useVA: Boolean(exp.useVA),
       budgetCap: baseAmount,
       deductedTotal,
       deductionList: monthDeductions,
       remainingBudget,
       effectiveAmount,
-      paidAmount: manualClosed ? effectiveAmount : deductedTotal,
-      pendingAmount: remainingBudget,
+      vaCovered,
+      cashImpact,
+      paidAmount: cashPaid,
+      pendingAmount: cashPending,
       labelType: exp.endMonth ? `Projeção (até ${formatMonthHuman(exp.endMonth)})` : "Projeção mensal",
       typeGroup: "Projeção",
       isPaid
@@ -182,14 +203,6 @@ export function resolveExpenseForMonth(exp, targetYM) {
   }
 
   return null;
-}
-
-export function getMonthIncomeData(incomesMap, ym) {
-  if (incomesMap[ym]) return incomesMap[ym];
-  const keys = Object.keys(incomesMap).sort();
-  const prevKeys = keys.filter((k) => k < ym);
-  if (prevKeys.length > 0) return incomesMap[prevKeys[prevKeys.length - 1]];
-  return { willian: 0, ingred: 0, extra: 0, ferias: 0, decimo: 0 };
 }
 
 export function buildChartData(items, mode = "category") {
@@ -209,4 +222,15 @@ export function buildChartData(items, mode = "category") {
     labels: sorted.map(([k]) => k),
     values: sorted.map(([, v]) => Number(v.toFixed(2)))
   };
+}
+
+export function matchesChartFilter(item, chartFilter) {
+  if (!chartFilter || !chartFilter.value) return true;
+  if (chartFilter.mode === "category") return item.category === chartFilter.value;
+  if (chartFilter.mode === "type") return item.typeGroup === chartFilter.value;
+  if (chartFilter.mode === "owner") {
+    const label = item.owner === "Casa" ? "Casa (Conjunto)" : item.owner;
+    return label === chartFilter.value;
+  }
+  return true;
 }
