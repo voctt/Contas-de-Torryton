@@ -111,7 +111,7 @@ body {
 .login-card form { text-align: left; }
 
 /* Formulários & Inputs */
-.form-group { margin-bottom: 15px; }
+.form-group { margin-bottom: 14px; }
 
 .form-group label {
   display: flex;
@@ -127,7 +127,7 @@ body {
 
 input, select {
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   font-size: 14px;
   font-family: inherit;
   color: var(--text-primary);
@@ -180,11 +180,39 @@ input:focus, select:focus {
   text-align: left;
 }
 
+/* Botão Flutuante Discreto de Logs */
+.floating-logs-btn {
+  position: fixed;
+  bottom: 14px;
+  right: 16px;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(4px);
+  color: var(--text-secondary);
+  border: 1px solid #CBD5E1;
+  border-radius: 99px;
+  padding: 4px 11px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  opacity: 0.68;
+  box-shadow: var(--shadow-sm);
+  transition: all 0.15s ease;
+}
+
+.floating-logs-btn:hover {
+  opacity: 1;
+  color: var(--primary);
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
 /* Toast */
 .toast-banner {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: 48px;
+  right: 18px;
   left: auto;
   background: #1E293B;
   color: #FFFFFF;
@@ -218,12 +246,13 @@ input:focus, select:focus {
   to { transform: translateY(0); opacity: 1; }
 }
 
-/* App Shell */
+/* App Shell — Largura Fluida Responsiva (acompanha monitor grande, notebook e celular sem encavalar) */
 #app-shell {
   display: none;
-  max-width: 1420px;
+  width: 100%;
+  max-width: 1720px;
   margin: 0 auto;
-  padding: 20px 18px 60px;
+  padding: 18px clamp(12px, 2vw, 28px) 64px;
 }
 
 /* Topbar */
@@ -233,7 +262,7 @@ input:focus, select:focus {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   background: var(--bg-card);
   padding: 14px 20px;
   border-radius: var(--radius-lg);
@@ -331,7 +360,7 @@ input:focus, select:focus {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .kpi-card {
@@ -413,7 +442,7 @@ input:focus, select:focus {
 /* Layout Aba Mensal */
 .mensal-layout {
   display: grid;
-  grid-template-columns: 1fr 345px;
+  grid-template-columns: 1fr minmax(300px, 360px);
   gap: 18px;
   align-items: start;
 }
@@ -437,7 +466,7 @@ input:focus, select:focus {
 }
 
 .filters-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
-.filters-group select { width: auto; flex: 1; min-width: 145px; padding: 7px 10px; font-size: 12.5px; }
+.filters-group select { width: auto; flex: 1; min-width: 140px; padding: 7px 10px; font-size: 12.5px; }
 
 /* Gráfico Lateral Interativo */
 .chart-body { padding: 16px 18px; }
@@ -573,8 +602,13 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
 .icon-action:hover { background: var(--bg-subtle); color: var(--text-primary); }
 .icon-action.delete:hover { background: var(--danger-soft); color: var(--danger); border-color: #FECACA; }
 
-/* Matriz Anual */
-.annual-table th, .annual-table td { padding: 10px 12px; font-size: 12.5px; text-align: right; }
+/* Matriz Anual — Compacta para caber inteira de Jan a Dez + Total Ano em telas largas */
+.annual-table th, .annual-table td {
+  padding: 9px 8px;
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
 .annual-table th:first-child, .annual-table td:first-child {
   text-align: left;
   position: sticky;
@@ -583,6 +617,8 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
   z-index: 2;
   font-weight: 600;
   border-right: 1px solid var(--border-color);
+  white-space: normal;
+  min-width: 185px;
 }
 .annual-table th:first-child { background: var(--bg-subtle); }
 .annual-total-row td { background: #F1F5F9 !important; font-weight: 700; border-top: 2px solid #CBD5E1; }
@@ -604,6 +640,93 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
 .project-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
 .project-meta { font-size: 12.5px; color: var(--text-secondary); }
 .project-price { font-size: 20px; font-weight: 700; color: var(--primary); }
+
+/* Simulador de Transição para o À Vista */
+.cash-transition-body { padding: 18px; }
+.transition-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.sim-result-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+.sim-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+.sim-kpi-item strong { display: block; font-size: 18px; color: var(--primary); }
+.sim-kpi-item span { font-size: 11.5px; color: var(--text-secondary); }
+.sim-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+.sim-step-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.sim-step-card.done {
+  border-color: #A7F3D0;
+  background: var(--success-soft);
+}
+
+/* Logs de Auditoria */
+.logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.log-entry {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-size: 12.5px;
+}
+.log-entry-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+.log-entry-detail { color: var(--text-primary); line-height: 1.4; }
+.log-entry-meta { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+/* Banner de Renda Própria vs Herdada */
+.income-source-banner {
+  background: var(--primary-soft);
+  border: 1px solid #BFDBFE;
+  color: var(--text-primary);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 12px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.income-source-banner.own {
+  background: var(--success-soft);
+  border-color: #A7F3D0;
+}
 
 /* Modais */
 .modal-backdrop {
@@ -728,16 +851,15 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
 .empty-state { text-align: center; padding: 40px 16px; color: var(--text-secondary); font-size: 13.5px; }
 
 /* =========================================================
-   RESPONSIVIDADE MOBILE (CELULAR DA INGRED)
+   RESPONSIVIDADE NOTEBOOK & CELULAR DA INGRED
    ========================================================= */
-@media (max-width: 1024px) {
+@media (max-width: 1080px) {
   .mensal-layout { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 768px) {
-  #app-shell { padding: 12px 12px 50px; }
+  #app-shell { padding: 12px 12px 58px; }
 
-  /* Topbar compacta */
   .topbar {
     padding: 14px;
     gap: 12px;
@@ -772,7 +894,6 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
     font-size: 13.5px;
   }
 
-  /* KPIs em Grade 2x2 */
   .kpi-grid {
     grid-template-columns: 1fr 1fr;
     gap: 10px;
@@ -789,11 +910,9 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
   .kpi-sub { font-size: 10.5px; margin-top: 4px; }
   .kpi-header { flex-wrap: wrap; }
 
-  /* Abas ocupando largura total */
   .tabs-list { width: 100%; }
   .tab-btn { flex: 1; padding: 8px 6px; font-size: 12px; text-align: center; }
 
-  /* Filtros em 2 colunas */
   .filters-group {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -820,13 +939,11 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
     border: none;
   }
 
-  /* Linha 1 do Card Mobile: Nome + Titular */
   .responsive-table td:nth-child(2) {
     font-size: 14.5px;
     margin-bottom: 4px;
   }
 
-  /* Linha 2: Categoria + Regra + Onde pagar em linha */
   .responsive-table td:nth-child(3),
   .responsive-table td:nth-child(4),
   .responsive-table td:nth-child(5) {
@@ -836,7 +953,6 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
     font-size: 11.5px;
   }
 
-  /* Linha 3: Valor destacado */
   .responsive-table td:nth-child(6) {
     font-size: 16px;
     font-weight: 700;
@@ -844,7 +960,6 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
     color: var(--text-primary);
   }
 
-  /* Linha 4: Status/Barra + Botões de Ação lado a lado */
   .responsive-table td:nth-child(1) {
     margin-top: 8px;
   }
@@ -865,8 +980,7 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
     text-align: center;
   }
 
-  /* Modais no Celular */
   .form-row { grid-template-columns: 1fr; gap: 10px; }
   .segmented-control.four-cols { grid-template-columns: repeat(2, 1fr); }
-  .toast-banner { left: 14px; right: 14px; bottom: 14px; }
+  .toast-banner { left: 14px; right: 14px; bottom: 48px; }
 }
