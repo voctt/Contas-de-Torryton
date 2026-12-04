@@ -2,32 +2,32 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/fireba
 import {
   getAuth,
   signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged
+  onAuthStateChanged,
+  signOut
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 import {
   getFirestore,
   collection,
   doc,
-  addDoc,
   setDoc,
+  addDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
-  getDocsFromServer,
   query,
   orderBy,
   limit,
+  getDocsFromServer,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyD4_PLACEHOLDER_YOUR_KEY",
+  apiKey: "AIzaSyBSvCK42aB-HxGx0LXBLottMnlMJ3k7FqA",
   authDomain: "contas-de-torryton.firebaseapp.com",
   projectId: "contas-de-torryton",
-  storageBucket: "contas-de-torryton.appspot.com",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:000000000000"
+  storageBucket: "contas-de-torryton.firebasestorage.app",
+  messagingSenderId: "781967296752",
+  appId: "1:781967296752:web:bd654979f93983be0eda35"
 };
 
 const app = initializeApp(firebaseConfig);
@@ -56,15 +56,15 @@ export function getCurrentActorName() {
   return "Ingred";
 }
 
-// Listener em tempo real por coleção
+// Listeners em Tempo Real
 export function listenCollection(colName, callback) {
-  return onSnapshot(collection(db, colName), (snapshot) => {
-    const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return onSnapshot(query(collection(db, colName)), (snap) => {
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     callback(items);
   });
 }
 
-// Leitura direta do servidor (Sincronizar agora)
+// Leitura Forçada Direto do Servidor
 export async function fetchAllFromServer() {
   const [expSnap, incSnap, projSnap] = await Promise.all([
     getDocsFromServer(collection(db, "lancamentos")),
@@ -89,7 +89,8 @@ export function createExpense(payload) {
     paidMonths: {},
     deductions: {},
     overrides: {},
-    createdAt: serverTimestamp()
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
   });
 }
 
@@ -104,7 +105,7 @@ export function removeExpense(id) {
   return deleteDoc(doc(db, "lancamentos", id));
 }
 
-// Receitas & Reservas por Mês
+// CRUD Entradas & Reservas Mensais
 export function saveMonthIncome(ym, payload) {
   return setDoc(
     doc(db, "receitas", ym),
@@ -120,7 +121,7 @@ export function deleteMonthIncome(ym) {
   return deleteDoc(doc(db, "receitas", ym));
 }
 
-// Projetos Futuros
+// CRUD Projetos
 export function createProject(payload) {
   return addDoc(collection(db, "projetos"), {
     ...payload,
