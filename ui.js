@@ -8,7 +8,8 @@ import {
   getMonthIncomeData,
   buildChartData,
   matchesChartFilter,
-  simulateCashTransition
+  simulateCashTransition,
+  rankWeddingVenues
 } from "./rules.js";
 
 let pieChartInstance = null;
@@ -600,6 +601,333 @@ export function renderCashTransitionSimulator() {
   `;
 }
 
+// =========================================================
+// RENDERIZAÇÃO: CASAMENTO DE TORRYTON (MÓDULO INDEPENDENTE)
+// =========================================================
+
+function getSortedWeddingCriteria(criteria = []) {
+  return [...criteria].sort((a, b) => {
+    const wDiff = Number(b.weight || 1) - Number(a.weight || 1);
+    if (wDiff !== 0) return wDiff;
+    return String(a.name || "").localeCompare(String(b.name || ""));
+  });
+}
+
+function formatWhatsAppLink(phoneStr) {
+  const digits = String(phoneStr || "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  const full = digits.startsWith("55") ? digits : `55${digits}`;
+  return `https://wa.me/${full}`;
+}
+
+export function renderWeddingDashboard(state) {
+  const criteria = getSortedWeddingCriteria(state.weddingCriteria || []);
+  const allRanked = rankWeddingVenues(state.weddingVenues || [], criteria);
+  const statusFilter = document.getElementById("wed-filter-status")?.value || "ACTIVE";
+
+  const activeVenues = allRanked.filter((v) => v.status !== "Descartado");
+  const visibleVenues = allRanked.filter((v) => {
+    if (statusFilter === "ALL") return true;
+    if (statusFilter === "ACTIVE") return v.status !== "Descartado";
+    return v.status === statusFilter;
+  });
+
+  // KPIs do Casamento
+  document.getElementById("wed-kpi-criteria-badge").textContent = `${criteria.length} ${criteria.length === 1 ? "critério na matriz" : "critérios na matriz"}`;
+  document.getElementById("wed-kpi-count").textContent = String(activeVenues.length);
+  const finalistsCount = activeVenues.filter((v) => v.status === "Finalista").length;
+  document.getElementById("wed-kpi-status-sub").textContent =
+    activeVenues.length > 0
+      ? `${finalistsCount} ${finalistsCount === 1 ? "finalista" : "finalistas"} • ${allRanked.length - activeVenues.length} descartados`
+      : "Cadastre espaços para comparar";
+
+  const scoredLeaders = activeVenues.filter((v) => v.weightedScore !== null);
+  if (scoredLeaders.length > 0) {
+    const top = scoredLeaders[0];
+    document.getElementById("wed-kpi-leader-name").textContent = top.name;
+    document.getElementById("wed-kpi-leader-score").textContent = `Nota ${top.weightedScore.toFixed(2)}`;
+    document.getElementById("wed-kpi-leader-sub").textContent = `${top.includedPct}% incluso no pacote • ${top.evaluatedCount}/${top.totalCriteria} avaliados`;
+  } else {
+    document.getElementById("wed-kpi-leader-name").textContent = "Nenhum avaliado";
+    document.getElementById("wed-kpi-leader-score").textContent = "—";
+    document.getElementById("wed-kpi-leader-sub").textContent = "Dê notas de 1 a 10 nos itens";
+  }
+
+  const withCost = activeVenues.filter((v) => v.totalCost > 0).sort((a, b) => a.totalCost - b.totalCost);
+  if (withCost.length > 0) {
+    const cheapest = withCost[0];
+    document.getElementById("wed-kpi-cheapest-val").textContent = formatBRL(cheapest.totalCost);
+    const guestNote = cheapest.costPerGuest > 0 ? ` (${formatBRL(cheapest.costPerGuest)}/conv.)` : "";
+    document.getElementById("wed-kpi-cheapest-sub").textContent = `${cheapest.name}${guestNote}`;
+  } else {
+    document.getElementById("wed-kpi-cheapest-val").textContent = "R$ 0,00";
+    document.getElementById("wed-kpi-cheapest-sub").textContent = "Base do local + itens à parte";
+  }
+
+  // Visão 1: Cards Ranking
+  const cardsContainer = document.getElementById("wed-cards-view");
+  if (visibleVenues.length === 0) {
+    cardsContainer.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1;">
+        <p style="margin-bottom:8px;">Nenhum local cadastrado neste filtro ainda.</p>
+        <p style="font-size:12px;">1º Clique em <strong>⚖️ Matriz de Critérios & Pesos</strong> para definir os itens e pesos • 2º Clique em <strong>+ Novo Local</strong>.</p>
+      </div>
+    `;
+  } else {
+    const statusBadgeMap = {
+      Finalista: "badge-success",
+      Visitado: "badge-primary",
+      "Em cotação": "badge-warning",
+      Descartado: "badge-neutral"
+    };
+
+    cardsContainer.innerHTML = visibleVenues
+      .map((v, idx) => {
+        const isLeader = idx === 0 && v.weightedScore !== null && v.status !== "Descartado";
+        const waUrl = formatWhatsAppLink(v.phone);
+        const statusClass = statusBadgeMap[v.status] || "badge-neutral";
+
+        const itemsPreviewHTML =
+          criteria.length === 0
+            ? `<div style="font-size:12px; color:var(--text-muted);">Configure a Matriz de Critérios para pontuar itens.</div>`
+            : criteria
+                .map((c) => {
+                  const entry = (v.items && v.items[c.id]) || { inclusion: "incluso", extraCost: 0, score: null };
+                  const incLabel =
+                    entry.inclusion === "incluso"
+                      ? `<span class="badge badge-success" style="font-size:10px;">Incluso</span>`
+                      : entry.inclusion === "opcional"
+                      ? `<span class="badge badge-warning" style="font-size:10px;">Opc. +${formatBRL(entry.extraCost)}</span>`
+                      : `<span class="badge badge-purple" style="font-size:10px;">Fora +${formatBRL(entry.extraCost)}</span>`;
+                  const scoreTxt = entry.score ? `<strong>${Number(entry.score).toFixed(1)}</strong>` : `<span style="color:var(--text-muted);">—</span>`;
+                  return `
+                    <div class="venue-item-row">
+                      <span>${escapeHTML(c.name)} <span style="color:var(--text-muted); font-size:10.5px;">(P${c.weight})</span></span>
+                      <div style="display:flex; align-items:center; gap:6px;">
+                        ${incLabel}
+                        <span style="min-width:28px; text-align:right;">${scoreTxt}</span>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("");
+
+        return `
+          <div class="venue-card ${isLeader ? "leader" : ""} ${v.status === "Descartado" ? "discarded" : ""}">
+            <div>
+              <div class="venue-card-top">
+                <div>
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+                    <span class="venue-rank-pill ${isLeader ? "gold" : ""}">${isLeader ? "🏆 #1 Líder" : `#${idx + 1}`}</span>
+                    <span class="badge ${statusClass}">${escapeHTML(v.status || "Em cotação")}</span>
+                    <span class="badge badge-neutral">${v.includedPct}% incluso</span>
+                  </div>
+                  <h3 style="font-size:16px; font-weight:700;">${escapeHTML(v.name)}</h3>
+                </div>
+                <div class="venue-score-box">
+                  <strong>${v.weightedScore !== null ? v.weightedScore.toFixed(2) : "—"}</strong>
+                  <span>Média Pond.</span>
+                </div>
+              </div>
+
+              <div class="venue-contact-bar" style="margin: 10px 0;">
+                ${v.contact ? `<span>👤 ${escapeHTML(v.contact)}</span>` : ""}
+                ${
+                  waUrl
+                    ? `<a href="${waUrl}" target="_blank" rel="noopener" class="whats-link">💬 ${escapeHTML(v.phone)}</a>`
+                    : v.phone
+                    ? `<span>📞 ${escapeHTML(v.phone)}</span>`
+                    : ""
+                }
+                ${
+                  v.link
+                    ? `<a href="${escapeHTML(v.link)}" target="_blank" rel="noopener" style="color:var(--primary); font-weight:600; text-decoration:none;">🔗 Link</a>`
+                    : ""
+                }
+              </div>
+
+              <div class="venue-price-strip" style="margin-bottom:12px;">
+                <div class="venue-price-item">
+                  <span>Base (${v.guests > 0 ? `${v.guests} conv.` : "pacote"})</span>
+                  <strong>${formatBRL(v.basePrice)}</strong>
+                </div>
+                <div class="venue-price-item">
+                  <span>Real Total (+${formatBRL(v.extrasTotal)})</span>
+                  <strong style="color:var(--primary);">${formatBRL(v.totalCost)}</strong>
+                  ${v.costPerGuest > 0 ? `<div style="font-size:10.5px; color:var(--text-secondary);">${formatBRL(v.costPerGuest)}/convidado</div>` : ""}
+                </div>
+              </div>
+
+              ${v.notes ? `<div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px;">📝 ${escapeHTML(v.notes)}</div>` : ""}
+
+              <div class="venue-items-mini">${itemsPreviewHTML}</div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border-color); padding-top:10px; gap:8px;">
+              <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-wed-action="edit-venue" data-id="${v.id}">✏️ Editar Notas & Itens</button>
+              <button type="button" class="icon-action delete" title="Excluir local" data-wed-action="delete-venue" data-id="${v.id}">🗑️</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // Visão 2: Matriz Raio-X (Item x Local)
+  const xrayContainer = document.getElementById("wed-xray-view");
+  if (visibleVenues.length === 0 || criteria.length === 0) {
+    xrayContainer.innerHTML = `<div class="empty-state">Cadastre critérios na Matriz e pelo menos um local para visualizar o Raio-X comparativo.</div>`;
+  } else {
+    const headerCols = visibleVenues
+      .map(
+        (v, idx) => `
+        <th style="min-width:170px;">
+          <div>#${idx + 1} ${escapeHTML(v.name)}</div>
+          <div style="font-weight:700; color:var(--primary); font-size:12px; text-transform:none; margin-top:2px;">
+            Nota: ${v.weightedScore !== null ? v.weightedScore.toFixed(2) : "—"} • ${formatBRL(v.totalCost)}
+          </div>
+        </th>
+      `
+      )
+      .join("");
+
+    const bodyRows = criteria
+      .map((c) => {
+        const cells = visibleVenues
+          .map((v) => {
+            const entry = (v.items && v.items[c.id]) || { inclusion: "incluso", extraCost: 0, score: null };
+            const incText =
+              entry.inclusion === "incluso"
+                ? "✓ Incluso"
+                : entry.inclusion === "opcional"
+                ? `+ ${formatBRL(entry.extraCost)} (Opcional)`
+                : `+ ${formatBRL(entry.extraCost)} (À parte)`;
+            return `
+              <td>
+                <div class="xray-cell-score">${entry.score ? `Nota ${Number(entry.score).toFixed(1)}` : "Sem nota"}</div>
+                <div class="xray-cell-meta">${incText}</div>
+              </td>
+            `;
+          })
+          .join("");
+
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHTML(c.name)}</strong>
+              <div><span class="badge badge-purple" style="font-size:10px;">Peso ${c.weight}</span></div>
+            </td>
+            ${cells}
+          </tr>
+        `;
+      })
+      .join("");
+
+    xrayContainer.innerHTML = `
+      <table class="xray-table">
+        <thead>
+          <tr>
+            <th>Critério (Peso)</th>
+            ${headerCols}
+          </tr>
+        </thead>
+        <tbody>
+          ${bodyRows}
+          <tr class="annual-total-row">
+            <td style="text-align:left;">MÉDIA PONDERADA / CUSTO REAL</td>
+            ${visibleVenues
+              .map(
+                (v) => `
+                <td style="text-align:left;">
+                  <div style="color:var(--primary); font-size:13.5px;">Nota: ${v.weightedScore !== null ? v.weightedScore.toFixed(2) : "—"}</div>
+                  <div>Total: ${formatBRL(v.totalCost)}</div>
+                </td>
+              `
+              )
+              .join("")}
+          </tr>
+        </tbody>
+      </table>
+    `;
+  }
+}
+
+export function renderWeddingCriteriaList(criteria = []) {
+  const container = document.getElementById("wed-criteria-list");
+  if (!container) return;
+
+  const sorted = getSortedWeddingCriteria(criteria);
+  if (sorted.length === 0) {
+    container.innerHTML = `<div class="empty-state" style="padding:20px;">Nenhum critério cadastrado ainda. Adicione itens como Espaço, Buffet, Decoração, Bebidas...</div>`;
+    return;
+  }
+
+  container.innerHTML = sorted
+    .map(
+      (c) => `
+      <div class="wed-criterion-row">
+        <div>
+          <strong>${escapeHTML(c.name)}</strong>
+          <span class="badge badge-purple" style="margin-left:8px;">Peso ${c.weight}</span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="icon-action" title="Editar critério" data-crit-action="edit" data-id="${c.id}">✏️</button>
+          <button type="button" class="icon-action delete" title="Excluir critério" data-crit-action="delete" data-id="${c.id}">🗑️</button>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+export function renderWeddingVenueItemsForm(criteria = [], existingItems = {}) {
+  const container = document.getElementById("wed-venue-items-container");
+  if (!container) return;
+
+  const sorted = getSortedWeddingCriteria(criteria);
+  if (sorted.length === 0) {
+    container.innerHTML = `
+      <div class="preview-box" style="text-align:center;">
+        Você ainda não cadastrou itens na <strong>Matriz de Critérios & Pesos</strong>. Salve o local agora ou configure a matriz primeiro para dar notas item a item.
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = sorted
+    .map((c) => {
+      const current = existingItems[c.id] || { inclusion: "incluso", extraCost: 0, score: "" };
+      const isIncluded = (current.inclusion || "incluso") === "incluso";
+      return `
+        <div class="wed-venue-item-card" data-crit-id="${c.id}">
+          <div class="wed-venue-item-header">
+            <strong style="font-size:13px;">${escapeHTML(c.name)}</strong>
+            <span class="badge badge-purple">Peso ${c.weight}</span>
+          </div>
+          <div class="wed-venue-item-fields">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Enquadramento</label>
+              <select class="wed-item-inclusion">
+                <option value="incluso" ${current.inclusion === "incluso" ? "selected" : ""}>✓ Incluso no pacote</option>
+                <option value="opcional" ${current.inclusion === "opcional" ? "selected" : ""}>+ Opcional pago à parte</option>
+                <option value="externo" ${current.inclusion === "externo" ? "selected" : ""}>↗ Contratar por fora</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Custo Extra (R$)</label>
+              <input type="number" class="wed-item-cost" step="0.01" min="0" value="${isIncluded ? 0 : current.extraCost || 0}" ${isIncluded ? "disabled" : ""} />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Nota (1 a 10)</label>
+              <input type="number" class="wed-item-score" step="0.1" min="1" max="10" placeholder="1-10" value="${current.score ?? ""}" />
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 export function renderLogsModal(logs = [], userFilter = "ALL") {
   const container = document.getElementById("logs-list-container");
   if (!container) return;
@@ -617,7 +945,8 @@ export function renderLogsModal(logs = [], userFilter = "ALL") {
     Abatimento: "badge-purple",
     Baixa: "badge-success",
     Exclusão: "badge-danger",
-    Entradas: "badge-neutral"
+    Entradas: "badge-neutral",
+    Casamento: "badge-purple"
   };
 
   container.innerHTML = filtered
