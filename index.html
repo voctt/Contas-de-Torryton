@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Torryton" />
-  <title>Contas de Torryton — Gestão Financeira</title>
+  <title>Contas de Torryton — Gestão Financeira & Casamento</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -56,7 +56,7 @@
       </div>
 
       <div class="topbar-controls">
-        <div class="cycle-box" title="Navegação de fechamento (pula mês a mês no Mensal e ano a ano na Matriz)">
+        <div class="cycle-box" id="financial-cycle-box" title="Navegação de fechamento (pula mês a mês no Mensal e ano a ano na Matriz)">
           <span class="cycle-tag" id="cycle-step-badge">Fechamento</span>
           <button type="button" class="nav-arrow" id="prev-month" title="Anterior">◀</button>
           <input type="month" id="current-month" />
@@ -74,7 +74,7 @@
     </header>
 
     <!-- KPIs Visão Unificada -->
-    <section class="kpi-grid">
+    <section class="kpi-grid" id="financial-kpi-grid">
       <div class="kpi-card">
         <div class="kpi-header">
           <span class="kpi-label" id="kpi-income-title">Renda Conjunta do Mês</span>
@@ -121,6 +121,7 @@
         <button type="button" class="tab-btn active" data-tab="mensal">Controle Mensal</button>
         <button type="button" class="tab-btn" data-tab="anual">Matriz Anual</button>
         <button type="button" class="tab-btn" data-tab="projetos">Projetos & Metas</button>
+        <button type="button" class="tab-btn" data-tab="casamento">💍 Casamento de Torryton</button>
       </div>
       <div id="seed-container" style="display:none;">
         <button type="button" class="btn btn-secondary btn-sm" id="btn-seed-jan">📥 Importar Contas Base de Janeiro/2027</button>
@@ -286,6 +287,69 @@
 
           <div id="sim-result-box" class="sim-result-box"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: CASAMENTO DE TORRYTON (MÓDULO INDEPENDENTE) -->
+    <section id="tab-casamento" style="display:none;">
+      <div class="wedding-kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Locais Cotados</span>
+            <span class="badge badge-purple" id="wed-kpi-criteria-badge">0 critérios na matriz</span>
+          </div>
+          <div class="kpi-value" id="wed-kpi-count">0</div>
+          <div class="kpi-sub" id="wed-kpi-status-sub">Cadastre espaços para comparar</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Líder no Ranking Ponderado</span>
+            <span class="badge badge-success" id="wed-kpi-leader-score">—</span>
+          </div>
+          <div class="kpi-value" id="wed-kpi-leader-name" style="font-size:19px;">Nenhum avaliado</div>
+          <div class="kpi-sub" id="wed-kpi-leader-sub">Média ponderada por peso dos itens</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Menor Custo Real Estimado</span>
+            <span class="badge badge-primary">Pacote + Extras</span>
+          </div>
+          <div class="kpi-value" id="wed-kpi-cheapest-val">R$ 0,00</div>
+          <div class="kpi-sub" id="wed-kpi-cheapest-sub">Base do local + itens à parte</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-toolbar">
+          <div class="wedding-toolbar-left">
+            <div class="view-switch">
+              <button type="button" class="view-switch-btn active" data-wed-view="cards">🃏 Cards Ranking</button>
+              <button type="button" class="view-switch-btn" data-wed-view="xray">📊 Matriz Raio-X</button>
+            </div>
+
+            <select id="wed-filter-status" style="width:auto; padding:7px 10px; font-size:12.5px;">
+              <option value="ACTIVE">Status: Ativos (Ocultar Descartados)</option>
+              <option value="ALL">Status: Todos</option>
+              <option value="Finalista">⭐ Finalistas</option>
+              <option value="Visitado">📍 Visitados</option>
+              <option value="Em cotação">💬 Em cotação</option>
+              <option value="Descartado">✕ Descartados</option>
+            </select>
+          </div>
+
+          <div class="wedding-toolbar-right">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-open-wed-matrix">⚖️ Matriz de Critérios & Pesos</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-open-wed-venue">+ Novo Local</button>
+          </div>
+        </div>
+
+        <!-- Visão 1: Cards Ranking -->
+        <div id="wed-cards-view" class="wedding-cards-grid"></div>
+
+        <!-- Visão 2: Matriz Raio-X (Item x Local) -->
+        <div id="wed-xray-view" class="table-wrapper" style="display:none;"></div>
       </div>
     </section>
   </div>
@@ -592,6 +656,126 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-close-modal="modal-project">Cancelar</button>
           <button type="submit" class="btn btn-primary">Salvar Projeto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MATRIZ DE CRITÉRIOS & PESOS (CASAMENTO) -->
+  <div class="modal-backdrop" id="modal-wed-matrix">
+    <div class="modal-box" style="max-width: 600px;">
+      <div class="modal-header">
+        <h2>⚖️ Matriz de Critérios & Pesos</h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="modal-wed-matrix">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">
+          Defina os itens que compõem o casamento e o <strong>peso (1 a 10)</strong> de cada um. Todos os locais serão avaliados exatamente sobre essa régua.
+        </p>
+
+        <form id="wed-criterion-form" class="wed-matrix-form">
+          <input type="hidden" id="wed-crit-id" />
+          <div class="form-group" style="margin-bottom:0; flex:2;">
+            <label for="wed-crit-name">Item / Critério</label>
+            <input type="text" id="wed-crit-name" required placeholder="Ex: Buffet / Comida, Espaço, Decoração..." autocomplete="off" />
+          </div>
+          <div class="form-group" style="margin-bottom:0; width:100px;">
+            <label for="wed-crit-weight">Peso (1-10)</label>
+            <input type="number" id="wed-crit-weight" min="1" max="10" step="1" value="3" required />
+          </div>
+          <div style="display:flex; gap:6px; align-self:flex-end;">
+            <button type="submit" class="btn btn-primary btn-sm" id="wed-crit-submit-btn">+ Adicionar</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="wed-crit-cancel-edit" style="display:none;">Cancelar</button>
+          </div>
+        </form>
+
+        <div style="margin-top:16px;">
+          <div id="wed-criteria-list" class="wed-criteria-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-wed-matrix">Concluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CADASTRAR / EDITAR LOCAL DO CASAMENTO -->
+  <div class="modal-backdrop" id="modal-wed-venue">
+    <div class="modal-box" style="max-width: 740px;">
+      <div class="modal-header">
+        <h2 id="wed-venue-modal-title">Novo Local Cotado</h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="modal-wed-venue">✕</button>
+      </div>
+      <form id="wed-venue-form">
+        <div class="modal-body">
+          <input type="hidden" id="wed-venue-id" />
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="wed-venue-name">Nome do Local / Espaço</label>
+              <input type="text" id="wed-venue-name" required placeholder="Ex: Espaço Vila Verde, Chácara Santa..." />
+            </div>
+            <div class="form-group">
+              <label for="wed-venue-status">Status da Cotação</label>
+              <select id="wed-venue-status">
+                <option value="Em cotação">💬 Em cotação</option>
+                <option value="Visitado">📍 Visitado</option>
+                <option value="Finalista">⭐ Finalista</option>
+                <option value="Descartado">✕ Descartado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="wed-venue-contact">Contato / Responsável</label>
+              <input type="text" id="wed-venue-contact" placeholder="Ex: Mariana (Consultora)" />
+            </div>
+            <div class="form-group">
+              <label for="wed-venue-phone">WhatsApp / Telefone</label>
+              <input type="text" id="wed-venue-phone" placeholder="Ex: (41) 99999-9999" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="wed-venue-link">Link (Instagram / Site / Proposta)</label>
+              <input type="text" id="wed-venue-link" placeholder="https://..." />
+            </div>
+            <div class="form-group">
+              <label for="wed-venue-visit-date">Data da Visita / Orçamento</label>
+              <input type="date" id="wed-venue-visit-date" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="wed-venue-base-price">Valor Base do Pacote (R$)</label>
+              <input type="number" id="wed-venue-base-price" step="0.01" min="0" placeholder="0,00" />
+            </div>
+            <div class="form-group">
+              <label for="wed-venue-guests">Nº de Convidados Base</label>
+              <input type="number" id="wed-venue-guests" min="1" step="1" placeholder="Ex: 100" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="wed-venue-notes">Observações Gerais do Local</label>
+            <input type="text" id="wed-venue-notes" placeholder="Ex: Horário até 02h, rolha livre, exige gerador..." />
+          </div>
+
+          <hr style="border:none; border-top:1px solid var(--border-color); margin: 16px 0;" />
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+            <strong style="font-size:13px; color:var(--text-primary);">Avaliação Item a Item (Baseada na Matriz)</strong>
+            <span style="font-size:11.5px; color:var(--text-secondary);">Nota de 1 a 10 • Se for à parte, informe o custo estimado</span>
+          </div>
+
+          <div id="wed-venue-items-container" class="wed-venue-items-list"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-wed-venue">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Local & Notas</button>
         </div>
       </form>
     </div>
