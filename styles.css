@@ -246,7 +246,7 @@ input:focus, select:focus {
   to { transform: translateY(0); opacity: 1; }
 }
 
-/* App Shell — Largura Fluida Responsiva (acompanha monitor grande, notebook e celular sem encavalar) */
+/* App Shell — Largura Fluida Responsiva */
 #app-shell {
   display: none;
   width: 100%;
@@ -419,6 +419,7 @@ input:focus, select:focus {
 
 .tabs-list {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   background: #E2E8F0;
   padding: 4px;
@@ -602,7 +603,7 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
 .icon-action:hover { background: var(--bg-subtle); color: var(--text-primary); }
 .icon-action.delete:hover { background: var(--danger-soft); color: var(--danger); border-color: #FECACA; }
 
-/* Matriz Anual — Compacta para caber inteira de Jan a Dez + Total Ano em telas largas */
+/* Matriz Anual */
 .annual-table th, .annual-table td {
   padding: 9px 8px;
   font-size: 12px;
@@ -680,6 +681,284 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
 .sim-step-card.done {
   border-color: #A7F3D0;
   background: var(--success-soft);
+}
+
+/* =========================================================
+   ABA CASAMENTO DE TORRYTON (MÓDULO INDEPENDENTE)
+   ========================================================= */
+.wedding-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.wedding-toolbar-left,
+.wedding-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.view-switch {
+  display: inline-flex;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 3px;
+  gap: 4px;
+}
+
+.view-switch-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.view-switch-btn.active {
+  background: var(--bg-card);
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.wedding-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+  padding: 18px;
+}
+
+.venue-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.venue-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.venue-card.leader {
+  border-color: #93C5FD;
+  background: linear-gradient(180deg, #F8FAFF 0%, var(--bg-subtle) 100%);
+}
+
+.venue-card.discarded {
+  opacity: 0.62;
+}
+
+.venue-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.venue-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #E2E8F0;
+  color: var(--text-primary);
+}
+
+.venue-rank-pill.gold {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.venue-score-box {
+  text-align: right;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 6px 10px;
+  flex-shrink: 0;
+}
+
+.venue-score-box strong {
+  display: block;
+  font-size: 19px;
+  line-height: 1.1;
+  color: var(--primary);
+}
+
+.venue-score-box span {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.venue-price-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.venue-price-item span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.venue-price-item strong {
+  font-size: 14.5px;
+  color: var(--text-primary);
+}
+
+.venue-items-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.venue-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.venue-contact-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.whats-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid #A7F3D0;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.whats-link:hover {
+  background: #D1FAE5;
+}
+
+/* Tabela Raio-X Casamento */
+.xray-table th:first-child,
+.xray-table td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg-card);
+  z-index: 2;
+  border-right: 1px solid var(--border-color);
+  min-width: 190px;
+}
+
+.xray-table th:first-child {
+  background: var(--bg-subtle);
+}
+
+.xray-cell-score {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.xray-cell-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* Modal Matriz de Critérios & Modal Local */
+.wed-matrix-form {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  background: var(--bg-subtle);
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+}
+
+.wed-criteria-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.wed-criterion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.wed-venue-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wed-venue-item-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+
+.wed-venue-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.wed-venue-item-fields {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 0.85fr;
+  gap: 8px;
 }
 
 /* Logs de Auditoria */
@@ -898,6 +1177,20 @@ tr.row-paid .item-title { text-decoration: line-through; color: var(--text-muted
     grid-template-columns: 1fr 1fr;
     gap: 10px;
     margin-bottom: 16px;
+  }
+
+  .wedding-kpi-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .wedding-cards-grid {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+
+  .wed-venue-item-fields {
+    grid-template-columns: 1fr;
   }
 
   .kpi-card {
