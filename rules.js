@@ -350,3 +350,70 @@ export function simulateCashTransition(monthlyAmount, monthlyEffort, startYM) {
 
   return { monthsToZero, steps };
 }
+
+// =========================================================
+// REGRAS DO MÓDULO INDEPENDENTE: CASAMENTO DE TORRYTON
+// =========================================================
+
+export function evaluateWeddingVenue(venue, criteria = []) {
+  const itemsMap = venue.items || {};
+  let weightedSum = 0;
+  let weightTotal = 0;
+  let extrasTotal = 0;
+  let includedCount = 0;
+  let evaluatedCount = 0;
+
+  criteria.forEach((crit) => {
+    const weight = Math.max(1, Number(crit.weight || 1));
+    const entry = itemsMap[crit.id] || { inclusion: "incluso", extraCost: 0, score: null };
+    const inclusion = entry.inclusion || "incluso";
+    const extraCost = inclusion === "incluso" ? 0 : Math.max(0, Number(entry.extraCost || 0));
+
+    extrasTotal += extraCost;
+    if (inclusion === "incluso") includedCount += 1;
+
+    const rawScore = entry.score !== null && entry.score !== "" && entry.score !== undefined ? Number(entry.score) : null;
+    if (rawScore !== null && !Number.isNaN(rawScore) && rawScore > 0) {
+      weightedSum += rawScore * weight;
+      weightTotal += weight;
+      evaluatedCount += 1;
+    }
+  });
+
+  const basePrice = Math.max(0, Number(venue.basePrice || 0));
+  const totalCost = basePrice + extrasTotal;
+  const guests = Math.max(0, Number(venue.guests || 0));
+  const costPerGuest = guests > 0 ? totalCost / guests : 0;
+  const weightedScore = weightTotal > 0 ? Number((weightedSum / weightTotal).toFixed(2)) : null;
+  const includedPct = criteria.length > 0 ? Math.round((includedCount / criteria.length) * 100) : 0;
+
+  return {
+    ...venue,
+    basePrice,
+    extrasTotal,
+    totalCost,
+    guests,
+    costPerGuest,
+    weightedScore,
+    includedCount,
+    evaluatedCount,
+    totalCriteria: criteria.length,
+    includedPct
+  };
+}
+
+export function rankWeddingVenues(venues = [], criteria = []) {
+  const evaluated = venues.map((v) => evaluateWeddingVenue(v, criteria));
+  evaluated.sort((a, b) => {
+    const aDisc = a.status === "Descartado" ? 1 : 0;
+    const bDisc = b.status === "Descartado" ? 1 : 0;
+    if (aDisc !== bDisc) return aDisc - bDisc;
+
+    const scoreA = a.weightedScore !== null ? a.weightedScore : -1;
+    const scoreB = b.weightedScore !== null ? b.weightedScore : -1;
+    if (scoreB !== scoreA) return scoreB - scoreA;
+
+    return a.totalCost - b.totalCost;
+  });
+  return evaluated;
+}
