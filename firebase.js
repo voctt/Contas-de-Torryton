@@ -66,10 +66,12 @@ export function listenCollection(colName, callback) {
 
 // Leitura Forçada Direto do Servidor
 export async function fetchAllFromServer() {
-  const [expSnap, incSnap, projSnap] = await Promise.all([
+  const [expSnap, incSnap, projSnap, wedCritSnap, wedVenueSnap] = await Promise.all([
     getDocsFromServer(collection(db, "lancamentos")),
     getDocsFromServer(collection(db, "receitas")),
-    getDocsFromServer(collection(db, "projetos"))
+    getDocsFromServer(collection(db, "projetos")),
+    getDocsFromServer(collection(db, "casamento_criterios")),
+    getDocsFromServer(collection(db, "casamento_locais"))
   ]);
 
   const expenses = expSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -78,8 +80,10 @@ export async function fetchAllFromServer() {
     incomes[d.id] = d.data();
   });
   const projects = projSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const weddingCriteria = wedCritSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const weddingVenues = wedVenueSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-  return { expenses, incomes, projects };
+  return { expenses, incomes, projects, weddingCriteria, weddingVenues };
 }
 
 // CRUD Lançamentos
@@ -131,6 +135,50 @@ export function createProject(payload) {
 
 export function removeProject(id) {
   return deleteDoc(doc(db, "projetos", id));
+}
+
+// =========================================================
+// MÓDULO INDEPENDENTE: CASAMENTO DE TORRYTON
+// =========================================================
+
+// CRUD Matriz de Critérios & Pesos
+export function createWeddingCriterion(payload) {
+  return addDoc(collection(db, "casamento_criterios"), {
+    ...payload,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+}
+
+export function updateWeddingCriterion(id, payload) {
+  return updateDoc(doc(db, "casamento_criterios", id), {
+    ...payload,
+    updatedAt: serverTimestamp()
+  });
+}
+
+export function removeWeddingCriterion(id) {
+  return deleteDoc(doc(db, "casamento_criterios", id));
+}
+
+// CRUD Locais Cotados
+export function createWeddingVenue(payload) {
+  return addDoc(collection(db, "casamento_locais"), {
+    ...payload,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+}
+
+export function updateWeddingVenue(id, payload) {
+  return updateDoc(doc(db, "casamento_locais", id), {
+    ...payload,
+    updatedAt: serverTimestamp()
+  });
+}
+
+export function removeWeddingVenue(id) {
+  return deleteDoc(doc(db, "casamento_locais", id));
 }
 
 // Auditoria (Logs)
