@@ -12,7 +12,13 @@ import {
   saveMonthIncome,
   deleteMonthIncome,
   createProject,
-  removeProject
+  removeProject,
+  createWeddingCriterion,
+  updateWeddingCriterion,
+  removeWeddingCriterion,
+  createWeddingVenue,
+  updateWeddingVenue,
+  removeWeddingVenue
 } from "./firebase.js";
 
 import {
@@ -39,6 +45,9 @@ import {
   renderProjects,
   populateSimulatorSelect,
   renderCashTransitionSimulator,
+  renderWeddingDashboard,
+  renderWeddingCriteriaList,
+  renderWeddingVenueItemsForm,
   renderLogsModal
 } from "./ui.js";
 
@@ -50,6 +59,9 @@ const state = {
   expenses: [],
   incomes: {},
   projects: [],
+  weddingCriteria: [],
+  weddingVenues: [],
+  weddingView: "cards",
   logs: [],
   customCategories: [],
   categoryManuallyChosen: false,
@@ -59,6 +71,8 @@ const state = {
 let unsubExpenses = null;
 let unsubIncomes = null;
 let unsubProjects = null;
+let unsubWedCriteria = null;
+let unsubWedVenues = null;
 let unsubLogs = null;
 
 // Modais
@@ -89,6 +103,7 @@ function renderAll() {
   renderKPIs(state);
   renderMonthlyTable(state, handleChartSliceClick);
   renderAnnualMatrix(state);
+  renderWeddingDashboard(state);
 }
 
 // Autenticação
@@ -134,6 +149,8 @@ watchAuth((user) => {
     if (unsubExpenses) unsubExpenses();
     if (unsubIncomes) unsubIncomes();
     if (unsubProjects) unsubProjects();
+    if (unsubWedCriteria) unsubWedCriteria();
+    if (unsubWedVenues) unsubWedVenues();
     if (unsubLogs) unsubLogs();
   }
 });
@@ -150,7 +167,10 @@ function initListeners() {
     populateCategorySelects(state.customCategories);
     populateSimulatorSelect(state.expenses);
 
-    document.getElementById("seed-container").style.display = items.length === 0 ? "block" : "none";
+    const seedContainer = document.getElementById("seed-container");
+    if (seedContainer) {
+      seedContainer.style.display = items.length === 0 && state.activeTab !== "casamento" ? "block" : "none";
+    }
     setSyncState(false, "Sincronizado");
     renderAll();
 
@@ -179,6 +199,19 @@ function initListeners() {
     renderProjects(state.projects);
   });
 
+  unsubWedCriteria = listenCollection("casamento_criterios", (items) => {
+    state.weddingCriteria = items;
+    renderWeddingDashboard(state);
+    if (document.getElementById("modal-wed-matrix").classList.contains("open")) {
+      renderWeddingCriteriaList(state.weddingCriteria);
+    }
+  });
+
+  unsubWedVenues = listenCollection("casamento_locais", (items) => {
+    state.weddingVenues = items;
+    renderWeddingDashboard(state);
+  });
+
   unsubLogs = listenLogs((items) => {
     state.logs = items;
     if (document.getElementById("modal-logs").classList.contains("open")) {
@@ -197,6 +230,8 @@ document.getElementById("btn-force-sync").addEventListener("click", async () => 
     state.expenses = fresh.expenses;
     state.incomes = fresh.incomes;
     state.projects = fresh.projects;
+    state.weddingCriteria = fresh.weddingCriteria || [];
+    state.weddingVenues = fresh.weddingVenues || [];
     populateSimulatorSelect(state.expenses);
     renderAll();
     renderProjects(state.projects);
@@ -243,7 +278,7 @@ document.getElementById("next-month").addEventListener("click", () => {
 
 document.getElementById("btn-current-cycle").addEventListener("click", () => setSelectedMonth(DEFAULT_CYCLE));
 
-// Abas
+// Abas (Módulo Financeiro vs. Módulo Independente Casamento)
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -252,9 +287,23 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     state.activeTab = target;
     updateCycleBadgeUI();
 
+    const isWedding = target === "casamento";
+    document.getElementById("financial-cycle-box").style.display = isWedding ? "none" : "flex";
+    document.getElementById("financial-kpi-grid").style.display = isWedding ? "none" : "grid";
+
+    const seedContainer = document.getElementById("seed-container");
+    if (seedContainer) {
+      seedContainer.style.display = !isWedding && state.expenses.length === 0 ? "block" : "none";
+    }
+
     document.getElementById("tab-mensal").style.display = target === "mensal" ? "block" : "none";
     document.getElementById("tab-anual").style.display = target === "anual" ? "block" : "none";
     document.getElementById("tab-projetos").style.display = target === "projetos" ? "block" : "none";
+    document.getElementById("tab-casamento").style.display = isWedding ? "block" : "none";
+
+    if (isWedding) {
+      renderWeddingDashboard(state);
+    }
   });
 });
 
@@ -652,7 +701,7 @@ document.getElementById("expense-form").addEventListener("submit", async (e) => 
   }
 });
 
-// Modal Entradas & Reservas (com indicador de Renda Própria vs Herdada)
+// Modal Entradas & Reservas
 function openIncomeModal() {
   const ym = state.selectedMonth;
   document.getElementById("inc-month-label").textContent = formatMonthHuman(ym);
@@ -854,5 +903,227 @@ document.getElementById("projects-container").addEventListener("click", async (e
       `Ver ${formatMonthHuman(proj.targetMonth)}`,
       () => setSelectedMonth(proj.targetMonth)
     );
+  }
+});
+
+// =========================================================
+// EVENTOS: CASAMENTO DE TORRYTON (MÓDULO INDEPENDENTE)
+// =========================================================
+
+// Alternar Visão (Cards Ranking vs Matriz Raio-X)
+document.querySelectorAll("[data-wed-view]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-wed-view]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const view = btn.dataset.wedView;
+    state.weddingView = view;
+    document.getElementById("wed-cards-view").style.display = view === "cards" ? "grid" : "none";
+    document.getElementById("wed-xray-view").style.display = view === "xray" ? "block" : "none";
+  });
+});
+
+document.getElementById("wed-filter-status").addEventListener("change", () => {
+  renderWeddingDashboard(state);
+});
+
+// Modal Matriz de Critérios & Pesos
+function resetCriterionForm() {
+  document.getElementById("wed-crit-id").value = "";
+  document.getElementById("wed-crit-name").value = "";
+  document.getElementById("wed-crit-weight").value = "3";
+  document.getElementById("wed-crit-submit-btn").textContent = "+ Adicionar";
+  document.getElementById("wed-crit-cancel-edit").style.display = "none";
+}
+
+document.getElementById("btn-open-wed-matrix").addEventListener("click", () => {
+  resetCriterionForm();
+  renderWeddingCriteriaList(state.weddingCriteria);
+  openModal("modal-wed-matrix");
+});
+
+document.getElementById("wed-crit-cancel-edit").addEventListener("click", resetCriterionForm);
+
+document.getElementById("wed-criterion-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("wed-crit-id").value;
+  const name = document.getElementById("wed-crit-name").value.trim();
+  const weight = parseInt(document.getElementById("wed-crit-weight").value, 10) || 1;
+  if (!name) return;
+
+  setSyncState(true, "Salvando critério...");
+  if (id) {
+    const oldCrit = state.weddingCriteria.find((c) => c.id === id);
+    await updateWeddingCriterion(id, { name, weight });
+    logActivity({
+      action: "Casamento",
+      target: `Matriz: ${name}`,
+      detail: oldCrit
+        ? `Critério atualizado de "${oldCrit.name}" (Peso ${oldCrit.weight}) para "${name}" (Peso ${weight})`
+        : `Critério "${name}" atualizado (Peso ${weight})`
+    });
+    showToast("Critério atualizado!");
+  } else {
+    await createWeddingCriterion({ name, weight });
+    logActivity({
+      action: "Casamento",
+      target: `Matriz: ${name}`,
+      detail: `Novo critério adicionado à matriz com Peso ${weight}`
+    });
+    showToast("Critério adicionado à matriz!");
+  }
+
+  resetCriterionForm();
+  setSyncState(false, "Sincronizado");
+});
+
+document.getElementById("wed-criteria-list").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-crit-action]");
+  if (!btn) return;
+  const action = btn.dataset.critAction;
+  const id = btn.dataset.id;
+  const crit = state.weddingCriteria.find((c) => c.id === id);
+  if (!crit) return;
+
+  if (action === "edit") {
+    document.getElementById("wed-crit-id").value = crit.id;
+    document.getElementById("wed-crit-name").value = crit.name;
+    document.getElementById("wed-crit-weight").value = crit.weight;
+    document.getElementById("wed-crit-submit-btn").textContent = "Salvar";
+    document.getElementById("wed-crit-cancel-edit").style.display = "inline-flex";
+    document.getElementById("wed-crit-name").focus();
+  }
+
+  if (action === "delete") {
+    if (!confirm(`Remover o critério "${crit.name}" da matriz?`)) return;
+    setSyncState(true, "Removendo...");
+    await removeWeddingCriterion(id);
+    logActivity({
+      action: "Casamento",
+      target: `Matriz: ${crit.name}`,
+      detail: `Critério removido da matriz (era Peso ${crit.weight})`
+    });
+    setSyncState(false, "Sincronizado");
+    showToast("Critério removido.");
+  }
+});
+
+// Modal Cadastrar / Editar Local
+function openWeddingVenueModal(venueId = null) {
+  const form = document.getElementById("wed-venue-form");
+  form.reset();
+
+  if (venueId) {
+    const v = state.weddingVenues.find((x) => x.id === venueId);
+    if (!v) return;
+    document.getElementById("wed-venue-modal-title").textContent = `Editar Local: ${v.name}`;
+    document.getElementById("wed-venue-id").value = v.id;
+    document.getElementById("wed-venue-name").value = v.name || "";
+    document.getElementById("wed-venue-status").value = v.status || "Em cotação";
+    document.getElementById("wed-venue-contact").value = v.contact || "";
+    document.getElementById("wed-venue-phone").value = v.phone || "";
+    document.getElementById("wed-venue-link").value = v.link || "";
+    document.getElementById("wed-venue-visit-date").value = v.visitDate || "";
+    document.getElementById("wed-venue-base-price").value = v.basePrice || "";
+    document.getElementById("wed-venue-guests").value = v.guests || "";
+    document.getElementById("wed-venue-notes").value = v.notes || "";
+    renderWeddingVenueItemsForm(state.weddingCriteria, v.items || {});
+  } else {
+    document.getElementById("wed-venue-modal-title").textContent = "Novo Local Cotado";
+    document.getElementById("wed-venue-id").value = "";
+    document.getElementById("wed-venue-status").value = "Em cotação";
+    renderWeddingVenueItemsForm(state.weddingCriteria, {});
+  }
+
+  openModal("modal-wed-venue");
+}
+
+document.getElementById("btn-open-wed-venue").addEventListener("click", () => {
+  openWeddingVenueModal(null);
+});
+
+// Habilitar / desabilitar custo extra quando o enquadramento muda
+document.getElementById("wed-venue-items-container").addEventListener("change", (e) => {
+  if (!e.target.classList.contains("wed-item-inclusion")) return;
+  const card = e.target.closest(".wed-venue-item-card");
+  if (!card) return;
+  const costInput = card.querySelector(".wed-item-cost");
+  const isIncluded = e.target.value === "incluso";
+  costInput.disabled = isIncluded;
+  if (isIncluded) costInput.value = 0;
+});
+
+document.getElementById("wed-venue-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("wed-venue-id").value;
+
+  const items = {};
+  document.querySelectorAll("#wed-venue-items-container .wed-venue-item-card").forEach((card) => {
+    const critId = card.dataset.critId;
+    const inclusion = card.querySelector(".wed-item-inclusion").value;
+    const extraCost = inclusion === "incluso" ? 0 : parseFloat(card.querySelector(".wed-item-cost").value) || 0;
+    const rawScore = card.querySelector(".wed-item-score").value;
+    const score = rawScore !== "" ? Math.min(10, Math.max(1, parseFloat(rawScore))) : null;
+    items[critId] = { inclusion, extraCost, score };
+  });
+
+  const payload = {
+    name: document.getElementById("wed-venue-name").value.trim(),
+    status: document.getElementById("wed-venue-status").value,
+    contact: document.getElementById("wed-venue-contact").value.trim(),
+    phone: document.getElementById("wed-venue-phone").value.trim(),
+    link: document.getElementById("wed-venue-link").value.trim(),
+    visitDate: document.getElementById("wed-venue-visit-date").value || "",
+    basePrice: parseFloat(document.getElementById("wed-venue-base-price").value) || 0,
+    guests: parseInt(document.getElementById("wed-venue-guests").value, 10) || 0,
+    notes: document.getElementById("wed-venue-notes").value.trim(),
+    items
+  };
+
+  setSyncState(true, "Salvando local...");
+  if (id) {
+    await updateWeddingVenue(id, payload);
+    logActivity({
+      action: "Casamento",
+      target: `Local: ${payload.name}`,
+      detail: `Dados e notas atualizados (${payload.status} • Base ${formatBRL(payload.basePrice)})`
+    });
+    showToast("Local atualizado!");
+  } else {
+    await createWeddingVenue(payload);
+    logActivity({
+      action: "Casamento",
+      target: `Local: ${payload.name}`,
+      detail: `Novo local cotado (${payload.status} • Base ${formatBRL(payload.basePrice)})`
+    });
+    showToast("Local cadastrado no ranking!");
+  }
+
+  closeModal("modal-wed-venue");
+  setSyncState(false, "Sincronizado");
+});
+
+document.getElementById("wed-cards-view").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-wed-action]");
+  if (!btn) return;
+  const action = btn.dataset.wedAction;
+  const id = btn.dataset.id;
+
+  if (action === "edit-venue") {
+    openWeddingVenueModal(id);
+  }
+
+  if (action === "delete-venue") {
+    const v = state.weddingVenues.find((x) => x.id === id);
+    if (!v) return;
+    if (!confirm(`Deseja excluir o local "${v.name}" da comparação?`)) return;
+    setSyncState(true, "Excluindo...");
+    await removeWeddingVenue(id);
+    logActivity({
+      action: "Casamento",
+      target: `Local: ${v.name}`,
+      detail: `Local removido da comparação do casamento`
+    });
+    setSyncState(false, "Sincronizado");
+    showToast("Local excluído.");
   }
 });
